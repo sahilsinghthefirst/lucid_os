@@ -49,14 +49,17 @@ def main(argv: list[str] | None = None) -> int:
 
     args = parser.parse_args(argv)
 
-    if args.command == "layouts":
-        _print_layouts()
-    elif args.command == "tools":
-        _print_tools()
-    else:
-        _print_layouts()
-        print()
-        _print_tools()
+    try:
+        if args.command == "layouts":
+            _print_layouts()
+        elif args.command == "tools":
+            _print_tools()
+        else:
+            _print_layouts()
+            print()
+            _print_tools()
+    except BrokenPipeError:  # e.g. `lucidos tools | head`
+        return 0
     return 0
 
 
