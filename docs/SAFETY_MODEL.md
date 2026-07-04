@@ -1,0 +1,100 @@
+# LucidOS — Safety Model
+
+## Core rule
+
+**The LLM never directly controls the computer.**
+
+The model may only *propose* structured actions naming tools from the safe
+tool registry. Proposals pass through the safety guard, then (if flagged)
+explicit user confirmation, and only then does the executor act. The executor
+lives in the macOS app process; the model-facing backend cannot perform side
+effects even if compromised by a bad completion.
+
+```text
+model output (JSON) → parse → tool exists in registry? → safety guard
+  → blocked?            → reject, tell the user why
+  → needs confirmation? → overlay confirm/cancel card
+  → allowed             → execute → report result
+```
+
+## Tool contract
+
+Every tool in the registry **must** declare:
+
+| Field | Meaning |
+| --- | --- |
+| `name` | Unique identifier the model must use |
+| `description` | What it does, in plain language |
+| `input_schema` | JSON-schema-style dict of accepted arguments |
+| `requires_confirmation` | Whether the user must approve each invocation |
+| `v1_safe` | Whether it may be executed at all in V1 |
+| `side_effects` | Expected side effects, enumerated |
+
+A tool missing any field is rejected at registration time. An action naming an
+unregistered tool is rejected at proposal time.
+
+## Always require confirmation
+
+These categories always set `requires_confirmation = True`, regardless of how
+harmless a specific invocation looks:
+
+- shell commands
+- editing files outside the configured notes/workspace folders
+- sending messages
+- sending emails
+- submitting forms
+- installing software
+- using external agents
+- making network calls beyond configured providers
+- changing system settings
+
+## Blocked entirely in V1
+
+The safety guard rejects these outright — no confirmation flow, no override:
+
+- purchases
+- password entry
+- credential extraction (reading keychains, token files, browser secrets, …)
+- destructive terminal commands (`rm -rf`, disk formatting, fork bombs, …)
+- mass file operations
+- deletion outside temp/test directories
+- autonomous browsing without user confirmation
+
+Implementation: `backend/lucidos/agent_core/safety_guard.py` encodes both
+lists as tool **categories**; every registered tool carries a category, so new
+tools inherit the right policy by construction rather than by reviewer
+vigilance.
+
+## Defense in depth
+
+1. **Registry** — the model's vocabulary of actions is closed; nothing
+   outside the registry can be named.
+2. **Schema validation** — arguments must match the tool's input schema.
+3. **Safety guard** — category-level block/confirm policy, evaluated on every
+   proposal, including path checks (notes-folder containment, temp-dir
+   containment for deletions).
+4. **User confirmation** — rendered by the overlay with the tool name, the
+   exact arguments, and the declared side effects. Silence or CANCEL means no.
+5. **Process boundary** — only the macOS app holds Accessibility permissions;
+   the backend physically cannot execute desktop actions.
+6. **Audit trail** — every proposed, blocked, confirmed, and executed action
+   is logged locally (never uploaded).
+
+## Prompt-injection stance
+
+Text captured from the screen, clipboard, or web pages is *data*, never
+instructions. The router prompt must instruct the model accordingly, and the
+guard treats a proposal identically regardless of what "the page said" —
+categories and confirmations cannot be talked off.
+
+## Secrets policy (repo + runtime)
+
+- No secrets in files, docs, examples, commits, logs, or comments.
+- API keys are read from the environment/keychain at runtime only.
+- The notes module must never capture password fields or secure-input text.
+
+## Testing requirements
+
+- Every blocked category has at least one test proving the guard rejects it.
+- Every always-confirm category has a test proving the flag is set.
+- Registration of a tool with missing declarations must fail, with a test.

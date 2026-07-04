@@ -1,5 +1,42 @@
 # AGENTS.md — LucidOS
 
+Instructions for AI coding agents (Claude, OpenAI/Codex, or others) working in
+this repository. Read this file completely before doing anything else.
+
+## Required reading at the start of every run
+
+Before writing code or docs, read, in order:
+
+1. `AGENTS.md` (this file)
+2. `docs/V1_SCOPE.md` — the hard boundary of what to build
+3. `docs/ARCHITECTURE.md` — module layout and the safety process boundary
+4. `docs/SAFETY_MODEL.md` — non-negotiable safety rules
+5. `docs/DEVLOG.md` — what the previous run did and what it recommended next
+6. `docs/XREAL_WORKSPACE_NOTES.md` — only if the task touches display/layout
+   or hardware assumptions
+7. `docs/MODEL_PROVIDER_PLAN.md` — only if the task touches providers
+
+Do not re-derive decisions those docs already make. If you must deviate,
+record the deviation and reason in `docs/DEVLOG.md`.
+
+## Model-stage policy
+
+Which models to use for which kind of work, by stage:
+
+**Claude stage (current):** uses Fable 5 and Opus 4.8.
+
+- **Fable 5 max** — avoid unless absolutely necessary (rare, truly hard
+  problems only).
+- **Fable 5 high** — architecture and foundation work.
+- **Fable 5 medium** — routine implementation.
+- **Opus 4.8 xhigh/high** — code review and debugging.
+
+**OpenAI stage (later):** GPT-5.5 xhigh/high/medium for review, hard
+debugging, safety analysis, and polish.
+
+Pick the cheapest tier that fits the task; escalate only when genuinely
+blocked.
+
 ## Project
 
 LucidOS is a macOS-first AI-native spatial workstation for AR glasses.
@@ -114,6 +151,10 @@ backend/
 ```
 
 ## Safety Requirements
+
+Repo hygiene: never put secrets or API keys in files, docs, environment
+examples, commits, logs, or comments. Keys are read from the
+environment/keychain at runtime only. Never ask the user to paste secrets.
 
 The LLM must not directly control the computer.
 
@@ -272,6 +313,11 @@ docs/DEVLOG.md
 ```
 
 ## Agent Handoff Rules
+
+Handoff behavior is **required**, not optional. Every run must leave the repo
+in a state the next agent (possibly a different vendor's model) can pick up
+cold: committed and pushed work in small logical checkpoints, passing tests
+(or an explicit note on why tests could not run), and an updated devlog.
 
 At the end of every substantial coding run, update `docs/DEVLOG.md` with:
 

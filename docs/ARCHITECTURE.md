@@ -1,0 +1,141 @@
+# LucidOS — Architecture
+
+## System overview
+
+LucidOS V1 has two halves:
+
+1. **`macos_app/`** — a SwiftUI/AppKit overlay that owns everything the user
+   sees and every real interaction with macOS (window moves, app focus,
+   clipboard). Mac-only, built with Xcode.
+2. **`backend/`** — a pure-Python package that owns everything that must be
+   *correct and testable*: command routing, the tool registry, the safety
+   guard, layout math, provider abstraction, notes formatting, and input event
+   normalization. Linux-safe: it runs and tests anywhere, with no macOS
+   dependency.
+
+The split is deliberate: all decision logic lives where CI can test it; the
+macOS layer is a thin executor + renderer.
+
+```text
+        user intent (typed prompt, later gaze/EMG/silent speech)
+                            │
+                            ▼
+                 ┌─────────────────────┐
+                 │   input_fusion      │  normalize to InputEvents
+                 └─────────┬───────────┘
+                           ▼
+                 ┌─────────────────────┐
+                 │ agent_core          │
+                 │  command_router     │  prompt → structured action plan
+                 │  tool_registry      │  declared tools only
+                 │  safety_guard       │  block / require-confirmation
+                 └─────────┬───────────┘
+                           │  (validated ProposedAction)
+              confirmation │ via overlay if required
+                           ▼
+                 ┌─────────────────────┐
+                 │ desktop_control     │  macOS executor (stubbed in V1
+                 │ (macos_app bridge)  │  backend; real impl in Swift)
+                 └─────────┬───────────┘
+                           ▼
+                 overlay feedback + status dashboard
+```
+
+The core loop, always:
+
+```text
+user intent → command router → structured action plan → safety validation
+→ user confirmation if needed → tool execution → overlay feedback
+```
+
+## Backend modules (`backend/lucidos/`)
+
+### `agent_core/`
+- **`tool_registry`** — `ToolSpec` (name, description, input schema,
+  `requires_confirmation`, `v1_safe`, expected side effects) and a
+  `ToolRegistry` that is the *only* source of executable actions. The LLM can
+  never name an action that isn't registered.
+- **`safety_guard`** — evaluates every `ProposedAction` against the block list
+  and confirmation list in [SAFETY_MODEL.md](SAFETY_MODEL.md). Returns a
+  `SafetyDecision`: blocked / needs-confirmation / allowed.
+- *(future)* `command_router` / `action_planner` — turns model output
+  (structured JSON) into `ProposedAction`s; retries once on invalid JSON with
+  a repair prompt, then fails safely.
+
+### `layout_engine/`
+- `Rect` in normalized coordinates (0.0–1.0) so presets are
+  resolution-independent.
+- `LayoutPreset` = named slots, each a normalized rect, tagged with the aspect
+  ratio it was designed for (32:9 first-class, degrades to any display).
+- `resolve(preset, width, height)` converts to pixel rects for the executor.
+- Custom layout-by-prompt: the model emits a preset-shaped JSON structure that
+  is validated exactly like a built-in preset before use.
+
+### `model_providers/`
+- `ModelProvider` ABC: `name`, `is_available()`, `complete(prompt, system)`
+  returning a `ProviderResponse` (text, model, provider, usage).
+- `OllamaProvider` — localhost/LAN base URL handling; the real V1 path.
+- `OpenAIProvider`, `AnthropicProvider` — placeholders; config plumbing only.
+- Model names are config, never hardcoded. See
+  [MODEL_PROVIDER_PLAN.md](MODEL_PROVIDER_PLAN.md).
+
+### `desktop_control/`
+- Backend-side **stubs only** in V1. Real execution belongs to the macOS app
+  via Accessibility APIs. Each stub documents the intended macOS
+  implementation and its safety class. Nothing in this package may perform a
+  real side effect while stubbed.
+
+### `notes/`
+- Markdown note formatting for Obsidian/local folders: timestamp, source app,
+  URL/title, summary, optional excerpt. Pure string/path logic → fully
+  testable on Linux.
+
+### `input_fusion/`
+- `InputEventType` enum (OPEN_COMMAND, CONFIRM, CANCEL, SELECT, BACK,
+  SCROLL_UP, SCROLL_DOWN, NEXT_WINDOW, PREVIOUS_WINDOW) and `InputSource` enum
+  (KEYBOARD real; GAZE / EMG / SILENT_SPEECH stubs).
+- Every future input device is just a new producer of the same events — the
+  rest of the system never changes.
+
+### `cli`
+- `lucidos` console command: prints layout presets and the safe-tool registry.
+  Exists so humans and CI can inspect the contract without a Mac.
+
+## macOS app (`macos_app/`)
+
+Scaffold only in this sprint. Planned structure:
+
+- Overlay window (always-on-top, transparent, three modes: passive / command /
+  expanded dashboard).
+- Prompt box → sends text to backend command router.
+- Executor bridge: receives validated actions, performs them with
+  macOS Accessibility / `NSWorkspace` APIs, reports results.
+- Confirmation UI: any action flagged `requires_confirmation` renders an
+  explicit confirm/cancel card before execution.
+
+**Build/run verification requires a local Mac with Xcode** — not possible in
+Linux CI.
+
+## Process boundary (V1 decision)
+
+Backend runs as a local Python process; the macOS app talks to it over a local
+IPC channel (localhost HTTP or stdio JSON — final choice deferred to the first
+macOS sprint). Only the macOS app has entitlements to touch the desktop; the
+backend can only *return* validated action plans. This makes the safety
+boundary a process boundary, not just a code convention.
+
+## Testing strategy
+
+- Everything in `backend/` is testable on Linux with `pytest`
+  (`backend/tests/`).
+- Safety guard tests must cover **every** blocked category.
+- Layout tests verify normalized geometry and pixel resolution at 32:9
+  (e.g. 3840×1080) and 16:9.
+- macOS-dependent behavior is exercised only in the future Mac stage.
+
+## Style rules
+
+- No file mixes UI, provider, and desktop-control concerns.
+- Prompts (system/router/safety) live in separate files, not inline strings
+  scattered through logic.
+- Simple, explicit code over clever abstractions.
