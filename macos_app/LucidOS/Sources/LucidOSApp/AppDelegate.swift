@@ -10,10 +10,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var overlayController: OverlayWindowController?
     private var hotkeyService: HotkeyService?
 
-    // Single shared state object for the whole overlay UI. The mock backend
-    // is the only data source in this sprint (docs/MACOS_OVERLAY_PLAN.md).
+    // Single shared state object for the whole overlay UI. Backend comes
+    // from settings: mock (default) or HTTP to the local Python server
+    // (docs/LOCAL_BACKEND_IPC.md).
     private let state = OverlayState()
-    private let backend: BackendClient = MockBackendClient()
+    private let backendMode = BackendMode.fromSettings()
+    private lazy var backend: BackendClient = makeBackendClient(mode: backendMode)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Accessory: no Dock icon, no menu bar takeover — the overlay
@@ -28,6 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hotkeys.start()
         hotkeyService = hotkeys
 
+        state.backendLabel = backendMode.label
         Task { await state.refreshStatus(from: backend) }
     }
 

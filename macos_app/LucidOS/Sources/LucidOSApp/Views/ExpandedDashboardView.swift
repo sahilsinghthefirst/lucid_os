@@ -27,9 +27,10 @@ struct ExpandedDashboardView: View {
                 section("Model") {
                     line(state.modelStatus.providerName, secondary: false)
                     line(state.modelStatus.modelName, secondary: true)
-                    line(state.modelStatus.isAvailable ? "available" : "unavailable",
+                    line("backend: \(state.backendLabel)", secondary: true)
+                    line(state.backendConnected ? "connected" : "offline",
                          secondary: true,
-                         color: state.modelStatus.isAvailable
+                         color: state.backendConnected
                             ? LucidTheme.ok : LucidTheme.warn)
                 }
                 UsageStatusView(usage: state.usage)

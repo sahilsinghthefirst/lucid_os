@@ -13,6 +13,10 @@ final class OverlayState: ObservableObject {
     @Published var mode: OverlayMode = .passive
     @Published var promptText: String = ""
 
+    // Backend connection
+    @Published var backendLabel: String = "Mock"     // "Mock" / "HTTP"
+    @Published var backendConnected: Bool = false
+
     // Backend-reported status
     @Published var modelStatus: ModelStatus = .placeholder
     @Published var activeLayout: String = "two_column_16_9"
@@ -53,7 +57,9 @@ final class OverlayState: ObservableObject {
         promptText = ""
         do {
             suggestedActions = try await backend.sendCommand(text: text)
+            backendConnected = true
         } catch {
+            if case BackendError.offline = error { backendConnected = false }
             suggestedActions = []
             lastActionResult = ActionResult(
                 actionSummary: text,
@@ -102,7 +108,13 @@ final class OverlayState: ObservableObject {
     // MARK: - Status refresh
 
     func refreshStatus(from backend: BackendClient) async {
-        guard let status = try? await backend.getStatus() else { return }
+        // Offline backend must never crash or block the overlay: mark the
+        // connection state and keep the last known status on screen.
+        guard let status = try? await backend.getStatus() else {
+            backendConnected = false
+            return
+        }
+        backendConnected = true
         modelStatus = status.modelStatus
         activeLayout = status.activeLayout
         usage = status.usage

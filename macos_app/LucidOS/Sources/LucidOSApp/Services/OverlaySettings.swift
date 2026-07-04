@@ -11,7 +11,14 @@ struct OverlaySettings {
 
     private enum Keys {
         static let backendPort = "lucidos.backendPort"
+        static let backendMode = "lucidos.backendMode"
         static let preferWidestScreen = "lucidos.preferWidestScreen"
+    }
+
+    /// "mock" (default) or "http" — see BackendMode.fromSettings().
+    static var backendModeName: String {
+        get { defaults.string(forKey: Keys.backendMode) ?? "mock" }
+        set { defaults.set(newValue, forKey: Keys.backendMode) }
     }
 
     /// Port the future HTTPBackendClient will connect to on 127.0.0.1.

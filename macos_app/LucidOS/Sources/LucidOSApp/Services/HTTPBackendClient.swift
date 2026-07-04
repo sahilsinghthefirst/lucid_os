@@ -1,0 +1,252 @@
+// HTTP implementation of BackendClient, speaking to the Python backend's
+// localhost IPC server (`lucidos serve`, default http://127.0.0.1:4517).
+// Wire contract: docs/LOCAL_BACKEND_IPC.md.
+//
+// Localhost-only by design; never point this at a remote host
+// (docs/SAFETY_MODEL.md).
+//
+// REQUIRES LOCAL MAC/XCODE VERIFICATION.
+
+import Foundation
+
+enum BackendError: LocalizedError {
+    case offline(underlying: String)
+    case badResponse(status: Int)
+    case decoding(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .offline(let underlying):
+            return "Backend offline (\(underlying))"
+        case .badResponse(let status):
+            return "Backend returned HTTP \(status)"
+        case .decoding(let detail):
+            return "Bad backend payload: \(detail)"
+        }
+    }
+}
+
+final class HTTPBackendClient: BackendClient {
+    private let baseURL: URL
+    private let session: URLSession
+
+    init(baseURL: URL) {
+        self.baseURL = baseURL
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 5
+        self.session = URLSession(configuration: config)
+    }
+
+    // MARK: - BackendClient
+
+    func sendCommand(text: String) async throws -> [SuggestedAction] {
+        let response: CommandResponseDTO = try await post(
+            path: "/command", body: ["text": text]
+        )
+        return response.actions.enumerated().map { index, action in
+            SuggestedAction(
+                id: "\(response.command_id)#\(index)",
+                toolName: action.tool,
+                summary: response.actions.count == 1
+                    ? response.message
+                    : "\(action.tool)",
+                argumentsDescription: action.arguments
+                    .map { "\($0.key): \($0.value.description)" }
+                    .sorted()
+                    .joined(separator: ", "),
+                sideEffects: action.side_effects,
+                requiresConfirmation: action.requires_confirmation
+            )
+        }
+    }
+
+    func listLayouts() async throws -> [LayoutSummary] {
+        let response: LayoutsResponseDTO = try await get(path: "/layouts")
+        return response.layouts.map {
+            LayoutSummary(name: $0.name, description: $0.description)
+        }
+    }
+
+    func listTools() async throws -> [ToolSummary] {
+        let response: ToolsResponseDTO = try await get(path: "/tools")
+        return response.tools.map {
+            ToolSummary(
+                name: $0.name,
+                description: $0.description,
+                requiresConfirmation: $0.requires_confirmation,
+                sideEffects: $0.side_effects
+            )
+        }
+    }
+
+    func getStatus() async throws -> BackendStatus {
+        let dto: StatusResponseDTO = try await get(path: "/status")
+        return BackendStatus(
+            modelStatus: ModelStatus(
+                providerName: dto.active_provider,
+                modelName: dto.active_model,
+                isAvailable: true  // reachable server == available stub
+            ),
+            activeLayout: dto.active_layout,
+            usage: UsageStatus(
+                requestsThisSession: dto.usage.used,
+                promptTokens: 0,
+                completionTokens: 0,
+                lastError: nil
+            )
+        )
+    }
+
+    func confirmAction(id: String) async throws -> ActionResult {
+        // The overlay's SuggestedAction ids are "<command_id>#<index>";
+        // the backend stub echoes whatever id it is given.
+        let dto: ConfirmResponseDTO = try await post(
+            path: "/confirm", body: ["id": id]
+        )
+        return ActionResult(
+            actionSummary: dto.id,
+            succeeded: dto.ok,
+            detail: dto.detail
+        )
+    }
+
+    func cancelAction(id: String) async throws {
+        let _: ConfirmResponseDTO = try await post(
+            path: "/cancel", body: ["id": id]
+        )
+    }
+
+    // MARK: - Transport
+
+    private func get<T: Decodable>(path: String) async throws -> T {
+        var request = URLRequest(url: baseURL.appendingPathComponent(path))
+        request.httpMethod = "GET"
+        return try await run(request)
+    }
+
+    private func post<T: Decodable>(
+        path: String, body: [String: String]
+    ) async throws -> T {
+        var request = URLRequest(url: baseURL.appendingPathComponent(path))
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONEncoder().encode(body)
+        return try await run(request)
+    }
+
+    private func run<T: Decodable>(_ request: URLRequest) async throws -> T {
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await session.data(for: request)
+        } catch {
+            throw BackendError.offline(underlying: error.localizedDescription)
+        }
+        guard let http = response as? HTTPURLResponse else {
+            throw BackendError.offline(underlying: "no HTTP response")
+        }
+        guard (200..<300).contains(http.statusCode) else {
+            throw BackendError.badResponse(status: http.statusCode)
+        }
+        do {
+            return try JSONDecoder().decode(T.self, from: data)
+        } catch {
+            throw BackendError.decoding(String(describing: error))
+        }
+    }
+}
+
+// MARK: - Wire DTOs (snake_case matches the Python server verbatim)
+
+private struct CommandResponseDTO: Decodable {
+    struct ActionDTO: Decodable {
+        var tool: String
+        var arguments: [String: JSONValue]
+        var requires_confirmation: Bool
+        var side_effects: [String]
+    }
+
+    var ok: Bool
+    var command_id: String
+    var message: String
+    var actions: [ActionDTO]
+    var requires_confirmation: Bool
+}
+
+private struct LayoutsResponseDTO: Decodable {
+    struct LayoutDTO: Decodable {
+        var name: String
+        var description: String
+    }
+
+    var layouts: [LayoutDTO]
+}
+
+private struct ToolsResponseDTO: Decodable {
+    struct ToolDTO: Decodable {
+        var name: String
+        var description: String
+        var requires_confirmation: Bool
+        var side_effects: [String]
+    }
+
+    var tools: [ToolDTO]
+}
+
+private struct StatusResponseDTO: Decodable {
+    struct UsageDTO: Decodable {
+        var kind: String
+        var used: Int
+        var limit: Int?
+    }
+
+    var active_model: String
+    var active_provider: String
+    var active_layout: String
+    var current_machine: String
+    var usage: UsageDTO
+}
+
+private struct ConfirmResponseDTO: Decodable {
+    var ok: Bool
+    var id: String
+    var executed: Bool
+    var detail: String
+}
+
+/// Minimal JSON scalar wrapper so command arguments of any type decode
+/// without a full JSON library.
+enum JSONValue: Decodable {
+    case string(String)
+    case number(Double)
+    case bool(Bool)
+    case null
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if container.decodeNil() {
+            self = .null
+        } else if let value = try? container.decode(Bool.self) {
+            self = .bool(value)
+        } else if let value = try? container.decode(Double.self) {
+            self = .number(value)
+        } else if let value = try? container.decode(String.self) {
+            self = .string(value)
+        } else {
+            // Nested arrays/objects are not expected in V1 arguments;
+            // represent them opaquely rather than failing the whole decode.
+            self = .string("(complex value)")
+        }
+    }
+
+    var description: String {
+        switch self {
+        case .string(let value): return value
+        case .number(let value):
+            return value == value.rounded()
+                ? String(Int(value)) : String(value)
+        case .bool(let value): return String(value)
+        case .null: return "null"
+        }
+    }
+}
