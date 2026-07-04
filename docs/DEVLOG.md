@@ -5,6 +5,60 @@ an entry here (newest first). Required by AGENTS.md.
 
 ---
 
+## 2026-07-04 — macOS overlay scaffold sprint (Claude Code, Fable 5)
+
+**Model/tool:** Claude Code remote session, branch
+`claude/macos-overlay-scaffold-v1` (from `claude/foundation-sprint-v1-kqhtdb`).
+
+**What was implemented**
+
+- Swift Package scaffold in `macos_app/LucidOS/` (SwiftUI + AppKit,
+  macOS 14+, never compiled — Linux environment):
+  - `OverlayPanel` — borderless, non-activating, transparent NSPanel at
+    status-bar level, all Spaces; `OverlayWindowController` hosts the
+    SwiftUI root, targets the widest attached screen (XREAL heuristic),
+    re-targets on display changes.
+  - Three overlay modes via `OverlayState` (single observable state):
+    passive bar, command mode (PromptBox + SuggestedActions +
+    ConfirmActionView), expanded dashboard (model/usage/workspace panels +
+    dummy gaze/EMG/silent-input panels labeled STUB).
+  - `BackendClient` protocol (sendCommand, listLayouts, listTools,
+    getStatus, confirmAction, cancelAction) with `MockBackendClient`
+    sample data mirroring the real backend presets/tools; injected via a
+    SwiftUI environment key. No LLM/Ollama/desktop-control calls.
+  - `HotkeyService` placeholder (Option+Space → command mode, Esc →
+    passive; local NSEvent monitor only, global hotkey deferred).
+  - `LucidTheme` glassy/dark design tokens sized for ultrawide readability.
+  - `OverlayStateTests` — mode cycling, prompt flow, confirmation
+    parking/confirm/cancel (source only; `swift test` on a Mac).
+- Docs: new `docs/MACOS_OVERLAY_PLAN.md` (modes, window behavior, future
+  permission matrix, 32:9 placement strategy, localhost-HTTP IPC plan);
+  `macos_app/README.md` rewritten; `docs/ARCHITECTURE.md` overlay section
+  updated.
+
+**Tests run:** `pytest backend/tests` — **76 passed** (Python backend
+unchanged). Swift tests written but **cannot run here**: SwiftUI/AppKit
+compilation requires local Mac/Xcode verification.
+
+**Known issues / limitations**
+
+- The entire Swift scaffold is unverified source — first `swift build` on a
+  Mac will likely need small fix-ups (API availability, concurrency
+  annotations).
+- Push from this environment is blocked (GitHub App installation lacks
+  write access); branches are handed off as git bundles for manual push.
+- Open on-device questions listed at the end of MACOS_OVERLAY_PLAN.md.
+
+**Next recommended task**
+
+On a local Mac: `cd macos_app/LucidOS && swift build && swift test`, fix
+whatever the compiler surfaces, run the overlay, and verify panel behavior
+(non-activating key focus, statusBar level, Spaces). Then implement
+`HTTPBackendClient` + a matching localhost HTTP server in the Python backend
+and swap it for the mock. Suggested prompt in the sprint summary.
+
+---
+
 ## 2026-07-04 — Foundation sprint (Claude Code, Fable 5)
 
 **Model/tool:** Claude Code remote session, branch
