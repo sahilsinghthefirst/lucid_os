@@ -124,12 +124,13 @@ requires a local Mac with Xcode**, not possible in Linux CI. Full design in
 
 ## Process boundary (V1 decision)
 
-Backend runs as a local Python process; the macOS app talks to it over
-localhost HTTP (planned: `127.0.0.1:4517`, JSON — see
-[MACOS_OVERLAY_PLAN.md](MACOS_OVERLAY_PLAN.md)). Only the macOS app has
-entitlements to touch the desktop; the backend can only *return* validated
-action plans. This makes the safety boundary a process boundary, not just a
-code convention.
+Backend runs as a local Python process (`lucidos serve`); the macOS app talks
+to it over localhost HTTP (`127.0.0.1:4517`, JSON — wire contract in
+[LOCAL_BACKEND_IPC.md](LOCAL_BACKEND_IPC.md), implemented in
+`backend/lucidos/ipc/`). Only the macOS app has entitlements to touch the
+desktop; the backend can only *return* validated action plans — its
+`/confirm` endpoint is an acknowledgment stub until the executor sprint. This
+makes the safety boundary a process boundary, not just a code convention.
 
 ## Testing strategy
 

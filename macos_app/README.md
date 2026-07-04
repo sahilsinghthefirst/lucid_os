@@ -76,6 +76,12 @@ swift run LucidOSApp   # overlay appears on the widest screen
 ```
 
 - Option+Space → command mode (local monitor only for now); Esc → passive.
+- **Backend modes:** Mock (default) or HTTP to the local Python server.
+  Run `lucidos serve` (repo root, after `pip install -e .`), set
+  `lucidos.backendMode` to `http` in UserDefaults, and the prompt box talks
+  to `127.0.0.1:4517` — full instructions in
+  [docs/LOCAL_BACKEND_IPC.md](../docs/LOCAL_BACKEND_IPC.md). If the server
+  is down the dashboard shows "offline" and the overlay keeps working.
 - To make a distributable .app: create a macOS App target in Xcode and add
   this package as a local dependency, or wrap the executable with an
   Info.plist (`LSUIElement = YES` to stay out of the Dock).
@@ -108,4 +114,4 @@ Last verified on macOS 26.5 (arm64), 2026-07-05 — see `docs/DEVLOG.md`.
 | Option+Space hotkey | ⚠️ local-monitor only (fires while overlay is key); global hotkey still deferred |
 | Overlay on XREAL ultrawide display | requires glasses + Mac verification (only a single built-in display was present) |
 | Accessibility window control | not in this sprint (executor stage) |
-| Backend IPC (HTTP client) | protocol + mock only; real client later |
+| Backend IPC (HTTP client) | `HTTPBackendClient` + mode switch written; Python server + endpoints tested on Linux; Swift side requires local Mac/Xcode verification |

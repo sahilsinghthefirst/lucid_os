@@ -76,7 +76,10 @@ vigilance.
 4. **User confirmation** — rendered by the overlay with the tool name, the
    exact arguments, and the declared side effects. Silence or CANCEL means no.
 5. **Process boundary** — only the macOS app holds Accessibility permissions;
-   the backend physically cannot execute desktop actions.
+   the backend physically cannot execute desktop actions. The IPC between
+   them is **localhost-only** (`127.0.0.1:4517`,
+   [LOCAL_BACKEND_IPC.md](LOCAL_BACKEND_IPC.md)); binding the server to any
+   other interface is unsupported in V1 and warned against at startup.
 6. **Audit trail** — every proposed, blocked, confirmed, and executed action
    is logged locally (never uploaded).
 

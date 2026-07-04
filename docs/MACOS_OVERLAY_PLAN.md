@@ -61,13 +61,17 @@ none (process-boundary safety, docs/ARCHITECTURE.md).
 
 ## IPC plan with the Python backend
 
-**Transport (planned):** localhost HTTP on `127.0.0.1:4517` (configurable
-via `OverlaySettings.backendPort`), JSON bodies. HTTP first because it's
-trivially debuggable (`curl`) and the request/response shapes match the
-command flow; a WebSocket/SSE channel can be added later if status pushes
-need to be real-time. Never bound to non-loopback interfaces.
+**Transport (implemented):** localhost HTTP on `127.0.0.1:4517`
+(configurable via `OverlaySettings.backendPort`), JSON bodies — server in
+`backend/lucidos/ipc/`, run with `lucidos serve`, full wire contract in
+[LOCAL_BACKEND_IPC.md](LOCAL_BACKEND_IPC.md). HTTP first because it's
+trivially debuggable (`curl`); a WebSocket/SSE channel can be added later if
+status pushes need to be real-time. Never bound to non-loopback interfaces.
 
-**Client seam (implemented now):** `BackendClient` protocol —
+**Client seam (implemented):** `BackendClient` protocol, with
+`MockBackendClient` (default) and `HTTPBackendClient` selected via
+`BackendMode.fromSettings()` (`lucidos.backendMode` = "mock"/"http" in
+UserDefaults; host pinned to 127.0.0.1) —
 
 ```swift
 sendCommand(text:)   // prompt → [SuggestedAction] (validated by backend)
@@ -78,10 +82,10 @@ confirmAction(id:)   // execute a suggested action (the confirm step)
 cancelAction(id:)    // refuse a pending action
 ```
 
-This sprint ships `MockBackendClient` (hardcoded sample data mirroring the
-real presets/tools) injected via a SwiftUI environment key.
-*(later)* `HTTPBackendClient` implements the same protocol; the Python side
-gains a matching FastAPI/stdlib server exposing the command router.
+`MockBackendClient` (hardcoded sample data) remains the default;
+`HTTPBackendClient` implements the same protocol against the stdlib Python
+server. An offline server degrades cleanly: `BackendError.offline`, the
+dashboard shows "offline", the overlay keeps running on last-known status.
 
 **Safety invariants across the IPC boundary:**
 

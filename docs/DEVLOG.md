@@ -5,6 +5,69 @@ an entry here (newest first). Required by AGENTS.md.
 
 ---
 
+## 2026-07-05 — Local IPC backend sprint (Claude Code, Fable 5)
+
+**Model/tool:** Claude Code remote (Linux) session, branch
+`claude/local-ipc-backend-v1` (from `claude/macos-overlay-local-verify-v1`).
+
+**What was implemented**
+
+- **Python IPC server** (`backend/lucidos/ipc/http_server.py`, stdlib
+  `http.server` only): `GET /health /status /layouts /tools`,
+  `POST /command /confirm /cancel`; JSON 400s for invalid/oversized bodies
+  and missing fields, JSON 404s for unknown routes; binds **127.0.0.1:4517
+  by default** with a loud UNSAFE warning for any other host.
+- **Stub command router** (`agent_core/command_router.py`, no LLM):
+  recognizes research/coding/two-column/three-column layout phrases,
+  list layouts, list tools, help, and an unknown-command fallback. Every
+  returned action names a registered tool, passes the safety guard, and
+  carries the declared `requires_confirmation` + `side_effects`.
+- **CLI:** `lucidos serve --host --port --verbose` printing bind address and
+  routes; `layouts`/`tools` unchanged.
+- **Swift:** `HTTPBackendClient` (URLSession async/await, snake_case DTOs
+  matching the wire format), `BackendError` offline/badResponse/decoding,
+  `BackendMode` (.mock default / .http via `lucidos.backendMode` in
+  UserDefaults, host pinned to 127.0.0.1) + `makeBackendClient` factory;
+  `OverlayState` gains `backendLabel`/`backendConnected` with clean offline
+  degradation; dashboard Model panel shows Backend: Mock/HTTP +
+  connected/offline. `MockBackendClient` unchanged and still default.
+- **Docs:** new `docs/LOCAL_BACKEND_IPC.md` (routes, examples, run-together
+  instructions, localhost-only policy, limitations); ARCHITECTURE,
+  MACOS_OVERLAY_PLAN, SAFETY_MODEL, macos_app/README updated.
+
+**Tests run**
+
+- `pytest backend/tests` — **96 passed** (76 prior + 20 new IPC endpoint
+  tests on a live ephemeral-port server).
+- Linux smoke test: `lucidos serve` + curl of every endpoint — all correct
+  (research-layout command returns a validated `set_layout` action).
+- Swift: **not compiled here** (no toolchain in the Linux container) —
+  `swift build` + `DEVELOPER_DIR=…/Xcode.app/… swift test` and the
+  overlay↔server pairing **require local Mac/Xcode verification**.
+  New tests: `BackendModeTests` (labels, factory, offline resilience).
+
+**Known issues / limitations**
+
+- `/confirm`//`/cancel` are acknowledgment stubs — no server-side pending-
+  action bookkeeping until the executor sprint; `/status` values are
+  constants.
+- No socket auth (localhost-only bind is the mitigation; revisit before any
+  LAN mode).
+- UserDefaults domain for `lucidos.backendMode` under bare `swift run`
+  needs Mac verification (documented in LOCAL_BACKEND_IPC.md).
+- Push from this environment still blocked (GitHub App write access);
+  branch handed off as a git bundle.
+
+**Next recommended task**
+
+On a local Mac: build/test the package, run `lucidos serve` + the overlay in
+HTTP mode, and verify the full round trip (prompt → /command → suggestion →
+confirm card for a confirmation-required phrase). Then start the executor
+sprint: real pending-action bookkeeping behind /confirm, and the first
+Accessibility-based `set_layout` execution behind the confirm flow.
+
+---
+
 ## 2026-07-05 — macOS overlay local compile-and-verify sprint (Claude Code, Opus 4.8)
 
 **Model/tool:** Claude Code, **local Mac** session, branch
