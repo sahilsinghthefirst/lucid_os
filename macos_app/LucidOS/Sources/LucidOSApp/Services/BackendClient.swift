@@ -1,0 +1,45 @@
+// Backend client protocol — the seam between the Swift overlay and the
+// Python backend (docs/MACOS_OVERLAY_PLAN.md, "IPC plan").
+//
+// This sprint ships only MockBackendClient. A later sprint adds
+// HTTPBackendClient speaking JSON to the Python process on
+// http://127.0.0.1:<port> (localhost only, never remote). The protocol is
+// async-throws so the mock and the real client are interchangeable.
+
+import Foundation
+
+/// Snapshot of backend status for the passive bar and dashboard.
+struct BackendStatus: Codable, Equatable {
+    var modelStatus: ModelStatus
+    var activeLayout: String
+    var usage: UsageStatus
+}
+
+/// Layout preset summary as reported by the backend layout engine.
+struct LayoutSummary: Codable, Equatable, Identifiable {
+    var id: String { name }
+    var name: String
+    var description: String
+}
+
+/// Tool summary as reported by the backend registry (declared contract only;
+/// the Swift side never defines tools).
+struct ToolSummary: Codable, Equatable, Identifiable {
+    var id: String { name }
+    var name: String
+    var description: String
+    var requiresConfirmation: Bool
+    var sideEffects: [String]
+}
+
+protocol BackendClient: Sendable {
+    /// Natural-language prompt → validated suggested actions.
+    func sendCommand(text: String) async throws -> [SuggestedAction]
+    func listLayouts() async throws -> [LayoutSummary]
+    func listTools() async throws -> [ToolSummary]
+    func getStatus() async throws -> BackendStatus
+    /// Execute a previously suggested action (the confirm step for
+    /// confirmation-required actions; direct execution for safe ones).
+    func confirmAction(id: String) async throws -> ActionResult
+    func cancelAction(id: String) async throws
+}
