@@ -38,9 +38,9 @@ an entry here (newest first). Required by AGENTS.md.
 - Packaging (`pyproject.toml` with `lucidos` entry point), `.gitignore`,
   pytest suite in `backend/tests/`.
 
-**Tests run:** `pytest backend/tests` — all passing on Linux (see final
-sprint summary for count). No linter configured yet (deliberate — keep the
-foundation light).
+**Tests run:** `pytest backend/tests` — **76 passed** on Linux
+(Python 3.11). No linter configured yet (deliberate — keep the foundation
+light).
 
 **Known issues / limitations**
 
