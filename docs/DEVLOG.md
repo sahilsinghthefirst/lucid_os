@@ -5,6 +5,89 @@ an entry here (newest first). Required by AGENTS.md.
 
 ---
 
+## 2026-07-05 — macOS overlay local compile-and-verify sprint (Claude Code, Opus 4.8)
+
+**Model/tool:** Claude Code, **local Mac** session, branch
+`claude/macos-overlay-local-verify-v1` (from `claude/macos-overlay-scaffold-v1`).
+First run on real macOS — the Swift scaffold had never been compiled before.
+
+**Environment:** macOS 26.5 (arm64). Active toolchain is **Command Line Tools**
+(Swift 6.2.3); full **Xcode 26** (Swift 6.3.3) is also installed. `swift build`
+and `swift run` work under CLT, but **XCTest ships only with Xcode**, so tests
+are run with `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test`.
+
+**What was done** (scope: make the existing scaffold compile/test/run — *no*
+HTTPBackendClient, *no* real Accessibility automation, per the sprint brief):
+
+- Fixed Swift 6 strict-concurrency compile errors (predicted in the prior
+  devlog entry). Two-line-class-level changes only, no logic touched:
+  - `AppDelegate` → `@MainActor` (it constructs the `@MainActor OverlayState`
+    and drives the controller/hotkey services; delegate callbacks already run
+    on the main thread).
+  - `OverlayWindowController` → `@MainActor` (it mutates `OverlayState` and does
+    all AppKit/`NSHostingView` work).
+  - `OverlayWindowController`'s `didChangeScreenParameters` observer (registered
+    with `queue: .main`) now calls `repositionToWorkspaceScreen()` inside
+    `MainActor.assumeIsolated { … }`, clearing the last concurrency warning.
+- Result: **clean build (0 warnings, 0 errors) on both the CLT and Xcode
+  toolchains.**
+
+**Tests run**
+
+- Swift: `swift test` (Xcode toolchain) — **8/8 `OverlayStateTests` passed**
+  (mode cycling, open/dismiss command mode, prompt→suggestions, empty-prompt
+  ignored, confirmation parking, cancel/confirm pending, Esc clears pending).
+  These cover the overlay's pure-logic layer end-to-end against the mock backend.
+- Python backend untouched this sprint (still 76 passing from prior runs).
+
+**Launch / behavior verification** (real macOS, single built-in display
+2560×1600 Retina; no XREAL glasses attached). Verified programmatically because
+the Claude Code process cannot capture the screen (see known issues):
+
+- App launches from `swift run` / the built binary and **stays alive** with a
+  clean event loop; no crash, empty runtime log. (The initial "instant exit"
+  was a bad shell redirect on my side, not the app.)
+- `CGWindowListCopyWindowInfo` probe: the overlay panel is on-screen, owner
+  `LucidOSApp`, **window layer 25 = `.statusBar` → always-on-top confirmed**,
+  **bounds = full display frame (1440×900 pt HiDPI) → widest-screen targeting
+  confirmed**.
+- **Non-activation confirmed:** with the overlay up and always-on-top, the
+  frontmost app stayed Google Chrome — the `.nonactivatingPanel` + `.accessory`
+  panel renders without stealing focus/activation.
+
+**Known issues / still needs manual (or XREAL) testing**
+
+- **Cannot screenshot from this environment** (`screencapture` → "could not
+  create image from display"; the agent process lacks Screen Recording
+  permission / an attachable GUI session). So the *visual* rendering of each
+  mode was not eyeballed — only the passive panel's existence/geometry/level
+  were probed. A human should visually confirm: passive bar, command mode,
+  expanded dashboard, and Esc-to-dismiss on screen. (The state transitions
+  behind them are covered by the passing unit tests.)
+- **Option+Space is local-monitor only** (honest status): `HotkeyService` uses
+  `NSEvent.addLocalMonitorForEvents`, which fires only while the overlay panel
+  is key. A true system-wide hotkey needs a global monitor + Input Monitoring
+  permission (or Carbon `RegisterEventHotKey`) — still deferred, as designed.
+- **Transparency** is per-pixel via `isOpaque = false` + clear `backgroundColor`
+  (window alpha is 1.0 by design); this can only be *seen* with a screenshot,
+  so it's marked manual.
+- Multi-display / XREAL 32:9 targeting unverified — only one built-in display
+  was present. Widest-screen heuristic worked for the single-display case.
+- Running a SwiftPM `App`-lifecycle executable directly (no `.app` bundle,
+  `Settings`-only scene) works here, but a distributable `.app` with
+  `LSUIElement` is still the eventual packaging step.
+
+**Next recommended task**
+
+Still on a Mac, ideally with a visible session: `swift run LucidOSApp`, then
+eyeball passive → Option+Space (while overlay is key) → command mode → dashboard
+→ Esc, and confirm transparency/placement. Attach an XREAL One-series display in
+21:9/32:9 and re-check the widest-screen targeting and readability. Then begin
+the executor/IPC sprint: implement `HTTPBackendClient` + a matching localhost
+HTTP server in the Python backend and swap out `MockBackendClient`.
+
+---
+
 ## 2026-07-04 — macOS overlay scaffold sprint (Claude Code, Fable 5)
 
 **Model/tool:** Claude Code remote session, branch

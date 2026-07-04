@@ -11,6 +11,7 @@
 import AppKit
 import SwiftUI
 
+@MainActor
 final class OverlayWindowController {
     private let panel: OverlayPanel
     private let state: OverlayState
@@ -34,7 +35,11 @@ final class OverlayWindowController {
             forName: NSApplication.didChangeScreenParametersNotification,
             object: nil,
             queue: .main
-        ) { [weak self] _ in self?.repositionToWorkspaceScreen() }
+        ) { [weak self] _ in
+            // Delivered on the main queue (queue: .main above), so it is safe
+            // to assume main-actor isolation for the @MainActor reposition call.
+            MainActor.assumeIsolated { self?.repositionToWorkspaceScreen() }
+        }
     }
 
     func show() {

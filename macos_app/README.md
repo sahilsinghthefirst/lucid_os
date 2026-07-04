@@ -95,11 +95,17 @@ swift run LucidOSApp   # overlay appears on the widest screen
 
 ## Verification status
 
+Last verified on macOS 26.5 (arm64), 2026-07-05 — see `docs/DEVLOG.md`.
+`swift test` needs Xcode's toolchain for XCTest:
+`DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test`.
+
 | Item | Status |
 | --- | --- |
-| Swift Package scaffold | source written, never compiled |
-| `swift build` / `swift test` | requires local Mac/Xcode verification |
-| Overlay window on Mac display | requires local Mac/Xcode verification |
-| Overlay on XREAL ultrawide display | requires glasses + Mac verification |
+| Swift Package scaffold | ✅ compiles clean (0 warnings) on CLT + Xcode toolchains |
+| `swift build` / `swift test` | ✅ builds; **8/8 `OverlayStateTests` pass** (XCTest via Xcode toolchain) |
+| Overlay window on Mac display | ✅ launches, stays alive; panel on-screen at `.statusBar` level (always-on-top), full-frame; non-activating (frontmost app unchanged) — all probed programmatically |
+| Visual rendering of the three modes | ⚠️ not eyeballed — agent can't screenshot; needs a human to view passive/command/dashboard + Esc |
+| Option+Space hotkey | ⚠️ local-monitor only (fires while overlay is key); global hotkey still deferred |
+| Overlay on XREAL ultrawide display | requires glasses + Mac verification (only a single built-in display was present) |
 | Accessibility window control | not in this sprint (executor stage) |
 | Backend IPC (HTTP client) | protocol + mock only; real client later |
