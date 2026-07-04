@@ -101,28 +101,35 @@ user intent → command router → structured action plan → safety validation
 - `lucidos` console command: prints layout presets and the safe-tool registry.
   Exists so humans and CI can inspect the contract without a Mac.
 
-## macOS app (`macos_app/`)
+## macOS app (`macos_app/LucidOS/`)
 
-Scaffold only in this sprint. Planned structure:
+Swift Package scaffold (SwiftUI + AppKit), unverified source — **build/run
+requires a local Mac with Xcode**, not possible in Linux CI. Full design in
+[MACOS_OVERLAY_PLAN.md](MACOS_OVERLAY_PLAN.md).
 
-- Overlay window (always-on-top, transparent, three modes: passive / command /
-  expanded dashboard).
-- Prompt box → sends text to backend command router.
-- Executor bridge: receives validated actions, performs them with
-  macOS Accessibility / `NSWorkspace` APIs, reports results.
-- Confirmation UI: any action flagged `requires_confirmation` renders an
-  explicit confirm/cancel card before execution.
-
-**Build/run verification requires a local Mac with Xcode** — not possible in
-Linux CI.
+- **Overlay window** — borderless, non-activating, transparent `NSPanel` at
+  status-bar level, joined to all Spaces; targets the widest attached screen
+  (XREAL ultrawide heuristic) and re-targets on display changes.
+- **Three modes** (`OverlayState.mode`): passive status bar / command
+  (prompt box + suggested actions + confirm/cancel card) / expanded
+  dashboard (status, usage, dummy gaze/EMG/silent panels).
+- **State** — single observable `OverlayState`; mutations only through
+  intent methods; confirmation-required actions park in
+  `pendingConfirmation` and execute only from an explicit Confirm.
+- **Backend seam** — `BackendClient` protocol
+  (`sendCommand/listLayouts/listTools/getStatus/confirmAction/cancelAction`);
+  this sprint uses `MockBackendClient` with sample data only.
+- *(later sprints)* `HTTPBackendClient`, executor bridge with Accessibility
+  window control, global hotkey with Input Monitoring permission.
 
 ## Process boundary (V1 decision)
 
-Backend runs as a local Python process; the macOS app talks to it over a local
-IPC channel (localhost HTTP or stdio JSON — final choice deferred to the first
-macOS sprint). Only the macOS app has entitlements to touch the desktop; the
-backend can only *return* validated action plans. This makes the safety
-boundary a process boundary, not just a code convention.
+Backend runs as a local Python process; the macOS app talks to it over
+localhost HTTP (planned: `127.0.0.1:4517`, JSON — see
+[MACOS_OVERLAY_PLAN.md](MACOS_OVERLAY_PLAN.md)). Only the macOS app has
+entitlements to touch the desktop; the backend can only *return* validated
+action plans. This makes the safety boundary a process boundary, not just a
+code convention.
 
 ## Testing strategy
 

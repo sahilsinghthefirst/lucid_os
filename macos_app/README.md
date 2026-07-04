@@ -1,48 +1,105 @@
-# LucidOS macOS App (scaffold)
+# LucidOS macOS App
 
-The SwiftUI/AppKit overlay app — the only process in LucidOS allowed to touch
-the desktop. **Nothing here can be built or verified in a Linux environment;
-all build/run work requires a local Mac with Xcode.**
+The SwiftUI/AppKit overlay — the only process in LucidOS allowed to touch the
+desktop, and the entire visible surface of the product.
 
-## Planned structure
+**Nothing here can be built or verified in a Linux environment; all build/run
+work requires a local Mac with Xcode.** This scaffold has never been compiled
+— expect a small pass of fix-ups on the first local build.
+
+## Purpose
+
+LucidOS V1 is not a native XREAL app. The XREAL One Pro / 1S glasses act as an
+external (up to 32:9 ultrawide) monitor; this app renders a transparent,
+always-on-top overlay across that same desktop. Natural-language commands go
+to the Python backend; validated actions come back; anything flagged
+`requires_confirmation` renders an explicit confirm/cancel card before
+execution (docs/SAFETY_MODEL.md).
+
+## Architecture
 
 ```text
-macos_app/
-  LucidOS/
-    LucidOSApp.swift          # app entry, status-bar item
-    Overlay/
-      OverlayWindow.swift     # always-on-top transparent NSPanel
-      PassiveBarView.swift    # mode 1: model / layout / input status
-      CommandView.swift       # mode 2: prompt box + suggested actions
-      DashboardView.swift     # mode 3: usage, layout controls, dummy panels
-      ConfirmationCard.swift  # confirm/cancel for flagged actions
-    Executor/
-      ExecutorBridge.swift    # IPC to Python backend
-      WindowControl.swift     # Accessibility API window frames/focus
-      AppControl.swift        # NSWorkspace launch/activate
-    Input/
-      HotkeyManager.swift     # global hotkeys → normalized InputEvents
+LucidOS/                        Swift Package (open in Xcode or `swift build`)
+  Package.swift
+  Sources/LucidOSApp/
+    LucidOSApp.swift            @main entry; Settings placeholder scene
+    AppDelegate.swift           lifecycle; owns controller, state, hotkeys
+    OverlayPanel.swift          borderless non-activating NSPanel, statusBar
+                                level, joins all Spaces
+    OverlayWindowController.swift  hosts SwiftUI root; widest-screen (XREAL)
+                                placement heuristic; screen-change tracking
+    Models/                     pure state: OverlayMode (passive/command/
+                                dashboard), OverlayState (single observable
+                                source of truth), InputDeviceState,
+                                ModelStatus, UsageStatus, SuggestedAction
+    Views/                      RootOverlayView + one view per mode +
+                                PromptBox, SuggestedActions, ConfirmAction,
+                                InputStatusPanel (dummy gaze/EMG/silent),
+                                UsageStatus
+    Services/                   BackendClient protocol, MockBackendClient
+                                (only data source this sprint),
+                                HotkeyService (Option+Space placeholder),
+                                OverlaySettings (UserDefaults)
+    Design/LucidTheme.swift     glassy/dark tokens, ultrawide-readable type
+  Tests/LucidOSAppTests/        OverlayStateTests (swift test, Mac only)
 ```
 
-## Responsibilities
+Design details, mode behavior, and the backend IPC plan live in
+[docs/MACOS_OVERLAY_PLAN.md](../docs/MACOS_OVERLAY_PLAN.md).
 
-- Render the three overlay modes (passive bar / command / dashboard) — see
-  `docs/V1_SCOPE.md`.
-- Send prompt text to the backend; receive **validated** action plans back.
-- Show the confirmation card (tool name, exact arguments, declared side
-  effects) for any `requires_confirmation` action.
-- Execute allowed actions via the Accessibility API and report results.
-- Hold the Accessibility/Screen Recording entitlements — the Python backend
-  never gets them.
+## How the overlay works on XREAL
+
+The glasses present as an external monitor over USB-C DP Alt Mode; the user
+enables 21:9/32:9 ultrawide from the glasses' own OSD menu, and macOS extends
+the desktop onto it. The overlay:
+
+1. Targets the **widest attached screen** (a 32:9 mode beats any laptop
+   panel) and covers its full frame with a transparent, click-through-mostly
+   panel.
+2. Draws only compact chrome: passive bar top-center, command panel in the
+   center third (~one 16:9 monitor's width — no head-turning), dashboard
+   centered.
+3. Re-targets automatically when displays change (glasses plugged/unplugged,
+   ultrawide toggled).
+
+Everything also works on a plain Mac display — glasses enhance, never gate.
+
+## Local Mac build instructions (placeholder)
+
+First Mac-stage run should verify each step and update this section:
+
+```bash
+cd macos_app/LucidOS
+swift build            # or: open Package.swift  (Xcode 15+, macOS 14 SDK)
+swift test             # OverlayStateTests
+swift run LucidOSApp   # overlay appears on the widest screen
+```
+
+- Option+Space → command mode (local monitor only for now); Esc → passive.
+- To make a distributable .app: create a macOS App target in Xcode and add
+  this package as a local dependency, or wrap the executable with an
+  Info.plist (`LSUIElement = YES` to stay out of the Dock).
+- No entitlements needed in this sprint; Accessibility comes with the real
+  executor (see permissions section of MACOS_OVERLAY_PLAN.md).
+
+## Known Linux-cloud limitations
+
+- **Cannot compile Swift/SwiftUI/AppKit here** — no macOS SDK. This scaffold
+  is unverified source; the first `swift build` on a Mac may surface typos
+  or API-availability fixes.
+- Overlay behavior (panel level, Spaces, non-activation, focus handling),
+  hotkeys, and XREAL display detection are all **requires local Mac/Xcode
+  verification**.
+- The Python backend (`backend/`) is the testable-on-Linux half; its tests
+  run in this environment.
 
 ## Verification status
 
 | Item | Status |
 | --- | --- |
-| Xcode project | not created yet |
+| Swift Package scaffold | source written, never compiled |
+| `swift build` / `swift test` | requires local Mac/Xcode verification |
 | Overlay window on Mac display | requires local Mac/Xcode verification |
 | Overlay on XREAL ultrawide display | requires glasses + Mac verification |
-| Accessibility window control | requires local Mac/Xcode verification |
-
-First Mac-stage task is defined in `docs/ROADMAP.md` (Stage 1) and the next-
-prompt suggestion in `docs/DEVLOG.md`.
+| Accessibility window control | not in this sprint (executor stage) |
+| Backend IPC (HTTP client) | protocol + mock only; real client later |
