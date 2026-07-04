@@ -1,7 +1,8 @@
-"""`lucidos` CLI: inspect the layout presets and the safe tool registry.
+"""`lucidos` CLI: inspect the layout presets / safe tool registry, and run
+the localhost IPC server for the macOS overlay.
 
-This exists so humans (and CI) can see the exact action contract without a
-Mac or a model. It performs no desktop actions.
+It performs no desktop actions; `serve` only proposes actions over HTTP
+(docs/LOCAL_BACKEND_IPC.md).
 """
 
 from __future__ import annotations
@@ -10,6 +11,7 @@ import argparse
 
 from lucidos import __version__
 from lucidos.agent_core import build_default_registry
+from lucidos.ipc import DEFAULT_HOST, DEFAULT_PORT, ROUTES, create_server
 from lucidos.layout_engine import list_presets
 
 
@@ -37,6 +39,29 @@ def _print_tools() -> None:
         print(f"    side effects: {'; '.join(tool.side_effects)}")
 
 
+def _serve(host: str, port: int, verbose: bool) -> int:
+    if host not in ("127.0.0.1", "localhost", "::1"):
+        print(
+            "WARNING: binding to a non-localhost address exposes the LucidOS\n"
+            "command API to the network. This is UNSAFE and NOT the V1\n"
+            "default. Only continue on a network you fully trust.\n"
+        )
+    server = create_server(host, port, verbose=verbose)
+    bound_host, bound_port = server.server_address[0], server.server_address[1]
+    print(f"lucidos-backend serving on http://{bound_host}:{bound_port}")
+    print("Routes:")
+    for route in ROUTES:
+        print(f"  {route}")
+    print("Ctrl+C to stop.")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\nStopping.")
+    finally:
+        server.server_close()
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="lucidos",
@@ -46,6 +71,22 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command")
     sub.add_parser("layouts", help="print available layout presets")
     sub.add_parser("tools", help="print the safe tool registry")
+    serve = sub.add_parser(
+        "serve", help="run the localhost IPC server for the macOS overlay"
+    )
+    serve.add_argument(
+        "--host",
+        default=DEFAULT_HOST,
+        help=f"bind address (default {DEFAULT_HOST}; anything else is "
+        "UNSAFE and not the V1 default)",
+    )
+    serve.add_argument(
+        "--port", type=int, default=DEFAULT_PORT,
+        help=f"bind port (default {DEFAULT_PORT})",
+    )
+    serve.add_argument(
+        "--verbose", action="store_true", help="log each request"
+    )
 
     args = parser.parse_args(argv)
 
@@ -54,6 +95,8 @@ def main(argv: list[str] | None = None) -> int:
             _print_layouts()
         elif args.command == "tools":
             _print_tools()
+        elif args.command == "serve":
+            return _serve(args.host, args.port, args.verbose)
         else:
             _print_layouts()
             print()
