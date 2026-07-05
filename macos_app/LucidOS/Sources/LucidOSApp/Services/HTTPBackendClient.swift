@@ -65,6 +65,21 @@ final class HTTPBackendClient: BackendClient {
             )
         }
 
+        // If a layout tool executed, extract the preset so the overlay can
+        // drive desktop control. set_layout carries preset in its arguments;
+        // apply_custom_layout resolves to the custom preset.
+        let layoutTools: Set<String> = ["set_layout", "apply_custom_layout"]
+        var executedLayoutPreset: String? = nil
+        if response.executed == true, let tool = response.result?.tool,
+           layoutTools.contains(tool) {
+            if tool == "set_layout",
+               let preset = response.actions.first?.arguments["preset"]?.description {
+                executedLayoutPreset = preset
+            } else {
+                executedLayoutPreset = "custom_prompt_layout"
+            }
+        }
+
         // Informational/e.g. future multi-option responses: surface any
         // non-pending actions as plain suggestions (none in V1 stub router).
         let suggestions: [SuggestedAction] =
@@ -85,7 +100,8 @@ final class HTTPBackendClient: BackendClient {
             message: response.message,
             suggestions: suggestions,
             pendingAction: pendingAction,
-            executedResult: executedResult
+            executedResult: executedResult,
+            executedLayoutPreset: executedLayoutPreset
         )
     }
 

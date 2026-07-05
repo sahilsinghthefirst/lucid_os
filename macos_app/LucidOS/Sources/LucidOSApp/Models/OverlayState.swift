@@ -37,6 +37,17 @@ final class OverlayState: ObservableObject {
     @Published var lastBackendMessage: String = ""
     @Published var lastActionResult: ActionResult?
 
+    // Desktop control (real window movement). OFF by default; the toggle in
+    // the dashboard is the master safety gate (docs/SAFETY_MODEL.md).
+    @Published var desktopControlEnabled: Bool = DesktopControlSettings.enabled
+    @Published var accessibilityStatus: AccessibilityStatus = .unknown
+    @Published var desktopTargetDisplay: String = ""
+    @Published var lastDesktopControlResult: String = ""
+
+    /// Injected on a Mac (AppDelegate); nil in pure-logic/mock contexts, in
+    /// which case layout commands only update state (no window movement).
+    var desktopController: DesktopController?
+
     // MARK: - Mode intents
 
     func openCommandMode() { mode = .command }
@@ -72,6 +83,11 @@ final class OverlayState: ObservableObject {
                 lastActionResult = result
                 // Pick up the authoritative active_layout etc.
                 await refreshStatus(from: backend)
+                // A layout executed backend-side — optionally move real
+                // windows (only if desktop control is enabled + permitted).
+                if let preset = outcome.executedLayoutPreset {
+                    await applyDesktopControl(preset: preset)
+                }
             }
         } catch {
             if case BackendError.offline = error { backendConnected = false }
@@ -141,6 +157,44 @@ final class OverlayState: ObservableObject {
         if let pending = status.pendingAction, pendingConfirmation == nil {
             pendingConfirmation = pending
         }
+    }
+
+    // MARK: - Desktop control intents
+
+    /// Toggle the master desktop-control switch. Turning it on persists the
+    /// setting and requests Accessibility permission (the only place we
+    /// prompt); turning it off just persists (docs/SAFETY_MODEL.md).
+    func setDesktopControl(enabled: Bool) {
+        desktopControlEnabled = enabled
+        DesktopControlSettings.enabled = enabled
+        if enabled {
+            desktopController?.requestPermission()
+        }
+        refreshDesktopControlStatus()
+    }
+
+    /// Refresh the dashboard's Accessibility / target-display lines (no prompt).
+    func refreshDesktopControlStatus() {
+        guard let controller = desktopController else {
+            accessibilityStatus = .unknown
+            desktopTargetDisplay = ""
+            return
+        }
+        controller.refreshAccessibilityStatus()
+        accessibilityStatus = controller.accessibilityStatus
+        desktopTargetDisplay = controller.targetDisplaySummary
+    }
+
+    private func applyDesktopControl(preset: String) async {
+        guard let controller = desktopController else {
+            // No controller (e.g. mock/tests): state already updated.
+            lastDesktopControlResult = DesktopControlResult.disabled.summary
+            return
+        }
+        let result = await controller.apply(preset: preset)
+        lastDesktopControlResult = result.summary
+        accessibilityStatus = controller.accessibilityStatus
+        desktopTargetDisplay = controller.targetDisplaySummary
     }
 
     private func execute(action: SuggestedAction, backend: BackendClient) async {

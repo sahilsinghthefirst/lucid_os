@@ -30,6 +30,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hotkeys.start()
         hotkeyService = hotkeys
 
+        // Desktop control: services wired here (Mac-only). The master switch
+        // stays OFF until the user enables it in the dashboard; no
+        // Accessibility prompt happens at launch (docs/SAFETY_MODEL.md).
+        state.desktopController = WindowLayoutExecutor(
+            permission: AccessibilityPermissionService(),
+            discovery: WindowDiscoveryService()
+        )
+        state.refreshDesktopControlStatus()
+
         state.backendLabel = backendMode.label
         Task { await state.refreshStatus(from: backend) }
     }

@@ -29,9 +29,9 @@ final class MockBackendClient: BackendClient, @unchecked Sendable {
                 executedResult: ActionResult(
                     actionSummary: "set_layout(\(preset))",
                     succeeded: true,
-                    detail: "[mock] active layout set to \(preset) "
-                        + "(no windows moved)"
-                )
+                    detail: "[mock] active layout set to \(preset)"
+                ),
+                executedLayoutPreset: preset
             )
         }
 

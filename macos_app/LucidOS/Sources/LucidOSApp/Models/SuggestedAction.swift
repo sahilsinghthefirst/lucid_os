@@ -37,4 +37,8 @@ struct CommandOutcome: Equatable {
     var suggestions: [SuggestedAction]
     var pendingAction: SuggestedAction?
     var executedResult: ActionResult?
+    /// When the backend executed a layout tool, the preset it applied — the
+    /// signal for the overlay to (optionally) move real windows via the
+    /// desktop controller. Nil for non-layout or non-executed outcomes.
+    var executedLayoutPreset: String? = nil
 }

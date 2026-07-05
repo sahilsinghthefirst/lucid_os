@@ -46,6 +46,8 @@ struct ExpandedDashboardView: View {
                 InputStatusPanelView(device: state.silentSpeechState)
             }
 
+            desktopControlPanel
+
             section("Last command") {
                 line(state.lastCommand.isEmpty ? "—" : state.lastCommand,
                      secondary: false)
@@ -59,8 +61,69 @@ struct ExpandedDashboardView: View {
         .lucidPanel()
         // Re-check connectivity every time the dashboard opens, so the
         // connected/offline line reflects reality if the backend was started
-        // or stopped since launch (docs/LOCAL_BACKEND_IPC.md).
-        .task { await state.refreshStatus(from: backend) }
+        // or stopped since launch (docs/LOCAL_BACKEND_IPC.md). Also refresh
+        // the Accessibility/target-display lines.
+        .task {
+            await state.refreshStatus(from: backend)
+            state.refreshDesktopControlStatus()
+        }
+    }
+
+    // MARK: - Desktop control panel
+
+    private var desktopControlPanel: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("Desktop Control")
+                    .font(LucidTheme.statusFont)
+                    .foregroundStyle(LucidTheme.textSecondary)
+                Spacer()
+                Toggle("", isOn: Binding(
+                    get: { state.desktopControlEnabled },
+                    set: { state.setDesktopControl(enabled: $0) }
+                ))
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.small)
+            }
+
+            line(state.desktopControlEnabled ? "On" : "Off",
+                 secondary: false,
+                 color: state.desktopControlEnabled ? LucidTheme.warn : LucidTheme.textSecondary)
+
+            line("Accessibility: \(state.accessibilityStatus.label)",
+                 secondary: true,
+                 color: accessibilityColor)
+
+            if !state.desktopTargetDisplay.isEmpty {
+                line("Display: \(state.desktopTargetDisplay)", secondary: true)
+            }
+            if !state.lastDesktopControlResult.isEmpty {
+                Text(state.lastDesktopControlResult)
+                    .font(LucidTheme.statusFont)
+                    .foregroundStyle(LucidTheme.textSecondary)
+                    .lineLimit(3)
+            }
+            if state.desktopControlEnabled {
+                Text(DesktopControlSettings.warningText)
+                    .font(LucidTheme.statusFont)
+                    .foregroundStyle(LucidTheme.warn)
+                    .lineLimit(4)
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.05))
+        )
+    }
+
+    private var accessibilityColor: Color {
+        switch state.accessibilityStatus {
+        case .granted: return LucidTheme.ok
+        case .missing: return LucidTheme.danger
+        case .unknown: return LucidTheme.textSecondary
+        }
     }
 
     // MARK: - Small builders
