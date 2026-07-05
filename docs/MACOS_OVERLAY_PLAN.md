@@ -37,7 +37,7 @@ stays auditable.
 
 | Permission | Needed for | Status |
 | --- | --- | --- |
-| Accessibility (AXUIElement) | moving/resizing other apps' windows (desktop control) | **used** — requested only when the user enables Desktop Control ([MACOS_ACCESSIBILITY_CONTROL.md](MACOS_ACCESSIBILITY_CONTROL.md)) |
+| Accessibility (AXUIElement) | moving/resizing other apps' windows (desktop control) | **used** — requested only when the user enables Desktop Control ([MACOS_ACCESSIBILITY_CONTROL.md](MACOS_ACCESSIBILITY_CONTROL.md)). Mac-verified 2026-07-05: no prompt at launch; gates hold; real window movement still needs a human to grant permission |
 | Input Monitoring | true global hotkey while other apps are focused | later (hotkey hardening) |
 | Screen Recording (maybe) | reading window titles/screen content for notes capture | later (notes capture) |
 | Automation/AppleEvents (maybe) | per-app scripting fallbacks | later |

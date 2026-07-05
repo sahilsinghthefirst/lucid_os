@@ -5,6 +5,105 @@ an entry here (newest first). Required by AGENTS.md.
 
 ---
 
+## 2026-07-05 — Local Mac Accessibility layout verification sprint (Claude Code, Opus 4.8)
+
+**Model/tool:** Claude Code, **local Mac** session.
+**Branch:** `claude/macos-accessibility-local-verify-v1` (from
+`claude/macos-accessibility-layout-v1`).
+Scope: compile/test/verify + small fix-ups only. No new features; no LLM/Ollama;
+no shell; no typing/clicking; no BetterDisplay/profile engine.
+
+**Environment:** macOS 26.5 (arm64), Python 3.14, Xcode 26 toolchain for
+`swift test`; single built-in 1440×900 display, no XREAL glasses.
+
+**Commands run**
+
+- `pip install -e ".[dev]"`; `pytest backend/tests`.
+- `lucidos serve --host 127.0.0.1 --port 4517 --verbose` + `curl`
+  (`/health`, `/status`, `POST /command "make a research layout"`).
+- `swift build`; `DEVELOPER_DIR=…/Xcode.app/… swift test`.
+- A throwaway `AXBoundaryProbe` (run then deleted, not committed) exercising the
+  **real** `AXIsProcessTrusted()`, `accessibilityBounds`, region geometry, and
+  both safety gates on real macOS — deliberately avoiding any real window
+  movement. Real-app launch in HTTP mode with server-log + window probes.
+
+**Files changed**
+
+- `Services/AccessibilityPermissionService.swift` — **compile fix**:
+  `kAXTrustedCheckOptionPrompt` is imported as `Unmanaged<CFString>`, so
+  `promptForPermission()` now uses `.takeUnretainedValue() as String` (was
+  `as String`, which failed to build). Only fix needed to compile the branch.
+- Docs: `MACOS_ACCESSIBILITY_CONTROL.md` (verification results + honest
+  human-still-needed list), `macos_app/README.md` (status rows),
+  `MACOS_OVERLAY_PLAN.md` (permissions note), this devlog. Reviewed
+  `SAFETY_MODEL.md` and `ARCHITECTURE.md` — already accurate, left unchanged.
+
+**Python test results:** `pytest backend/tests` — **110 passed** (backend
+unchanged this branch). Curl walk-through correct (research → `active_layout:
+research`).
+
+**Swift build/test results:** clean build (**0 warnings**) after the compile
+fix; **33/33 `swift test` pass** (BackendMode 5, DesktopControlSettings 2,
+DesktopControlResult 1, DesktopControlState 5, LayoutRegionMapper 5,
+OverlayState 10, WindowLayoutExecutor 5).
+
+**Manual visual pass:** NOT performed by the agent — it cannot screen-capture
+or drive the GUI. Programmatic substitutes below. A human still needs to eyeball
+passive/command/dashboard rendering, the prompt box, and the confirm card.
+
+**Desktop Control OFF behavior:** verified via the real executor and unit tests
+— a layout command returns `.disabled`, window discovery is **never called**,
+and the overlay reports "layout state updated; desktop control off". No windows
+move. (`WindowLayoutExecutorTests.testDisabledMeansNoExecutionAttempt`, plus the
+real-executor probe.)
+
+**Desktop Control ON behavior:** with the master switch on but the process
+untrusted, the real executor returns `.permissionMissing` and moves nothing (no
+crash). Enabling the toggle calls `requestPermission()` exactly once
+(`DesktopControlStateTests.testEnablingDesktopControlPromptsOnce`); the prompt
+never fires at launch (verified: no prompt on real-app launch, Desktop Control
+defaults off).
+
+**Accessibility permission status:** `AXIsProcessTrusted()` = **false** for the
+`swift run` binary (unsigned, not in the Accessibility list). The agent cannot
+grant it (no System Settings GUI), so real permission-granted behavior is
+unverified.
+
+**Which layout commands moved windows:** **none exercised** — the process is
+untrusted, and moving the user's real windows without a deliberate human test
+would be disruptive, so the `AXUIElementSetAttributeValue` movement path was not
+run. Coordinate math was verified in isolation: for the 1440×900 display,
+`accessibilityBounds` = `(0, 74, 1440, 770)` (top-left AX global; reserves menu
+bar + 44 pt overlay strip, leaves the Dock); `research` (288/691/460),
+`two_column_16_9` (720/720), and `three_column` (480×3) regions tile the width
+on-screen and below the overlay.
+
+**Failure modes checked (no crash/freeze):** Desktop Control ON + permission
+missing → `.permissionMissing`; backend offline → clean degrade (prior sprints +
+this launch); no eligible windows → `.noWindows` (unit); single display →
+`targetScreen()` falls back to main (only one display present). External-display
+/ XREAL 32:9 path unverified (no second display).
+
+**Known issues / still manual**
+
+- Real window movement, the enable→grant→(maybe relaunch) permission UX, per-app
+  `kAXPosition`/`kAXSize` quirks, and multi-display/XREAL geometry all need a
+  human with Accessibility granted and eyes on the screen.
+- `Option+Space` still local-monitor-only; `/status` provider fields stubbed.
+
+**Next recommended task**
+
+On a Mac **with a visible session and Accessibility granted to the app**: open
+several windows, turn Desktop Control on in the dashboard, grant permission, and
+run "make a research/coding/two column/three column layout" — confirm windows
+move/resize into regions, the LucidOS overlay itself never moves, windows stay
+on-screen and clear of the passive bar, and partial success is reported with
+fewer windows than regions. Then tune `topSafeMargin`/region fractions on a real
+32:9 XREAL display. Keep everything else (LLM, shell, notes, profile engine)
+stubbed.
+
+---
+
 ## 2026-07-05 — macOS Accessibility layout executor sprint (Claude Code, Opus 4.8)
 
 **Model/tool:** Claude Code remote (Linux) session, branch
