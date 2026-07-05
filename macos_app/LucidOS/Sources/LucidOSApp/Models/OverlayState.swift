@@ -21,6 +21,9 @@ final class OverlayState: ObservableObject {
     // Backend-reported status
     @Published var modelStatus: ModelStatus = .placeholder
     @Published var activeLayout: String = "two_column_16_9"
+    @Published var activeProfile: String = "none"
+    @Published var readabilityDensity: ReadabilityDensity = .balanced
+    @Published var availableProfiles: [ProfileSummary] = ProfileCatalog.builtIn
     @Published var currentMachine: String = ProcessInfo.processInfo.hostName
     @Published var currentDisplayDescription: String = "unknown display"
     @Published var usage: UsageStatus = .empty
@@ -79,6 +82,10 @@ final class OverlayState: ObservableObject {
                 // The backend parked this server-side; show the confirm
                 // card immediately. Nothing executes until Confirm.
                 pendingConfirmation = pending
+            }
+            if let profile = outcome.activeProfile { activeProfile = profile }
+            if let density = outcome.readabilityDensity {
+                readabilityDensity = density
             }
             if let result = outcome.executedResult {
                 lastActionResult = result
@@ -140,6 +147,43 @@ final class OverlayState: ObservableObject {
         await refreshStatus(from: backend)
     }
 
+    // MARK: - Profiles
+
+    /// Apply a viewing profile by id (from the dashboard picker). Mirrors a
+    /// profile command: updates state and, if desktop control is on, moves
+    /// windows to the profile's layout.
+    func applyProfile(id: String, backend: BackendClient) async {
+        do {
+            let outcome = try await backend.applyProfile(id: id)
+            backendConnected = true
+            lastBackendMessage = outcome.message
+            if let profile = outcome.activeProfile { activeProfile = profile }
+            if let density = outcome.readabilityDensity {
+                readabilityDensity = density
+            }
+            if let result = outcome.executedResult { lastActionResult = result }
+            await refreshStatus(from: backend)
+            if let preset = outcome.executedLayoutPreset {
+                await applyDesktopControl(preset: preset)
+            }
+        } catch {
+            if case BackendError.offline = error { backendConnected = false }
+            lastActionResult = ActionResult(
+                actionSummary: "apply profile \(id)",
+                succeeded: false,
+                detail: "Backend error: \(error.localizedDescription)"
+            )
+        }
+    }
+
+    /// Load the profile list for the dashboard picker (falls back to the
+    /// built-in catalog if the backend is unreachable).
+    func loadProfiles(from backend: BackendClient) async {
+        if let profiles = try? await backend.listProfiles(), !profiles.isEmpty {
+            availableProfiles = profiles
+        }
+    }
+
     // MARK: - Status refresh
 
     func refreshStatus(from backend: BackendClient) async {
@@ -153,6 +197,10 @@ final class OverlayState: ObservableObject {
         modelStatus = status.modelStatus
         activeLayout = status.activeLayout
         usage = status.usage
+        if let profile = status.activeProfile { activeProfile = profile }
+        if let density = status.readabilityDensity {
+            readabilityDensity = density
+        }
         // Restore a server-side pending action (e.g. after relaunch) —
         // but never clobber a card the user is currently looking at.
         if let pending = status.pendingAction, pendingConfirmation == nil {

@@ -21,6 +21,8 @@ struct LayoutRegionMapper {
         "research": [(0.0, 0.20), (0.20, 0.48), (0.68, 0.32)],
         "ai_workspace": [(0.0, 0.18), (0.18, 0.52), (0.70, 0.30)],
         "pdf_notes": [(0.0, 0.55), (0.55, 0.45)],
+        "debugging": [(0.0, 0.45), (0.45, 0.25), (0.70, 0.30)],
+        "compact_travel": [(0.0, 0.62), (0.62, 0.38)],
         // Single-window presets:
         "reading": [(0.20, 0.60)],   // one centered reading pane
         "focus": [(0.25, 0.50)],     // one centered focused window

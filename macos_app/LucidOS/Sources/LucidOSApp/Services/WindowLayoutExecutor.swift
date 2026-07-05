@@ -31,6 +31,7 @@ final class WindowLayoutExecutor: DesktopController {
     private let permission: AccessibilityChecking
     private let discovery: WindowDiscovering
     private let mapper: LayoutRegionMapper
+    private let classifier = WindowRoleClassifier()
     private let isEnabled: () -> Bool
 
     /// Reserve this much of the screen top for the overlay's passive bar so
@@ -86,12 +87,24 @@ final class WindowLayoutExecutor: DesktopController {
         let regions = mapper.regions(for: preset, in: bounds)
         guard !regions.isEmpty else { return .failed("no regions for preset") }
 
-        // Place the first N windows (N = region count) into the regions;
-        // any extra windows are left untouched. Fewer windows than regions →
-        // partial success.
+        // Deterministic role-based assignment: classify each window, then map
+        // roles → regions per the preset (e.g. coding: terminal|editor|docs).
+        // Positional — a region with no assigned window is left empty
+        // (partial layout), extra windows are left untouched.
+        let roles = windows.map { classifier.role(app: $0.appName, title: $0.title) }
+        let preferences = ProfileLayoutPlan.regionPreferences(
+            for: preset, regionCount: regions.count
+        )
+        let assignment = WindowAssignment.assign(
+            roles: roles, regionPreferences: preferences
+        )
+
         var moved = 0
-        for (window, region) in zip(windows, regions) {
-            if Self.setFrame(region, on: window.element) { moved += 1 }
+        for (regionIndex, windowIndex) in assignment.enumerated() {
+            guard let windowIndex else { continue }
+            if Self.setFrame(regions[regionIndex], on: windows[windowIndex].element) {
+                moved += 1
+            }
         }
         return .applied(moved: moved, regions: regions.count)
     }

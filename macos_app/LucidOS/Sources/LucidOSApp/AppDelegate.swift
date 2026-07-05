@@ -44,7 +44,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         state.refreshDesktopControlStatus()
 
         state.backendLabel = backendMode.label
-        Task { await state.refreshStatus(from: backend) }
+        Task {
+            await state.refreshStatus(from: backend)
+            await state.loadProfiles(from: backend)
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) {

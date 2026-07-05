@@ -33,11 +33,17 @@ struct ExpandedDashboardView: View {
                          secondary: true,
                          color: state.backendConnected
                             ? LucidTheme.ok : LucidTheme.warn)
+                    line("hotkey: \(state.hotkeyStatus.label)",
+                         secondary: true,
+                         color: state.hotkeyStatus.isGlobal
+                            ? LucidTheme.ok : LucidTheme.warn)
                 }
                 UsageStatusView(usage: state.usage)
                 section("Workspace") {
-                    line("layout: \(state.activeLayout)", secondary: false)
-                    line(state.currentMachine, secondary: true)
+                    line("profile: \(state.activeProfile)", secondary: false)
+                    line("layout: \(state.activeLayout)", secondary: true)
+                    line("readability: \(state.readabilityDensity.label)",
+                         secondary: true)
                     line(state.currentDisplayDescription, secondary: true)
                 }
 
@@ -45,6 +51,8 @@ struct ExpandedDashboardView: View {
                 InputStatusPanelView(device: state.emgState)
                 InputStatusPanelView(device: state.silentSpeechState)
             }
+
+            profilesPanel
 
             desktopControlPanel
 
@@ -65,8 +73,53 @@ struct ExpandedDashboardView: View {
         // the Accessibility/target-display lines.
         .task {
             await state.refreshStatus(from: backend)
+            await state.loadProfiles(from: backend)
             state.refreshDesktopControlStatus()
         }
+    }
+
+    // MARK: - Profiles panel
+
+    private var profilesPanel: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Viewing Profiles")
+                .font(LucidTheme.statusFont)
+                .foregroundStyle(LucidTheme.textSecondary)
+
+            line("active: \(state.activeProfile)", secondary: false,
+                 color: LucidTheme.accent)
+
+            // Wrapping row of profile buttons.
+            let columns = [GridItem(.adaptive(minimum: 96), spacing: 6)]
+            LazyVGrid(columns: columns, alignment: .leading, spacing: 6) {
+                ForEach(state.availableProfiles) { profile in
+                    Button {
+                        Task { await state.applyProfile(id: profile.id, backend: backend) }
+                    } label: {
+                        Text(profile.name)
+                            .font(LucidTheme.statusFont)
+                            .padding(.horizontal, 8).padding(.vertical, 4)
+                            .frame(maxWidth: .infinity)
+                            .background(
+                                RoundedRectangle(cornerRadius: 6)
+                                    .fill(profile.id == state.activeProfile
+                                          ? LucidTheme.accent.opacity(0.25)
+                                          : Color.white.opacity(0.06))
+                            )
+                            .foregroundStyle(profile.id == state.activeProfile
+                                             ? LucidTheme.accent
+                                             : LucidTheme.textPrimary)
+                    }
+                    .buttonStyle(.plain)
+                    .help(profile.useCase)
+                }
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.05))
+        )
     }
 
     // MARK: - Desktop control panel

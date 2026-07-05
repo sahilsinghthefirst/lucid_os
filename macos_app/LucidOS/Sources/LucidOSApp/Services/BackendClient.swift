@@ -17,6 +17,9 @@ struct BackendStatus: Codable, Equatable {
     /// (executor sprint). Lets the overlay restore the confirm card even
     /// after a relaunch.
     var pendingAction: SuggestedAction? = nil
+    /// Active viewing profile / readability density (profiles sprint).
+    var activeProfile: String? = nil
+    var readabilityDensity: ReadabilityDensity? = nil
 }
 
 /// Layout preset summary as reported by the backend layout engine.
@@ -42,6 +45,10 @@ protocol BackendClient: Sendable {
     func sendCommand(text: String) async throws -> CommandOutcome
     func listLayouts() async throws -> [LayoutSummary]
     func listTools() async throws -> [ToolSummary]
+    /// Available viewing profiles (profiles sprint).
+    func listProfiles() async throws -> [ProfileSummary]
+    /// Apply a viewing profile by id; returns the same shape as a command.
+    func applyProfile(id: String) async throws -> CommandOutcome
     func getStatus() async throws -> BackendStatus
     /// Execute a previously suggested action (the confirm step for
     /// confirmation-required actions; direct execution for safe ones).

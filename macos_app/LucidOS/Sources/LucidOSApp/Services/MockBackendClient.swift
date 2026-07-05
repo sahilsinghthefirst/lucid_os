@@ -13,12 +13,20 @@ final class MockBackendClient: BackendClient, @unchecked Sendable {
 
     private let lock = NSLock()
     private var activeLayout = "none"
+    private var activeProfile = "none"
+    private var readabilityDensity: ReadabilityDensity = .balanced
     private var pendingAction: SuggestedAction?
 
     // MARK: - Commands
 
     func sendCommand(text: String) async throws -> CommandOutcome {
         let lowered = text.lowercased()
+
+        // Profiles first (mirror the backend router): "research mode" applies
+        // the profile, not just the raw "research" layout.
+        if let profileID = Self.matchProfile(in: lowered) {
+            return applyProfileInternal(id: profileID)
+        }
 
         if let preset = Self.matchLayout(in: lowered) {
             lock.withLock { activeLayout = preset }
@@ -110,6 +118,44 @@ final class MockBackendClient: BackendClient, @unchecked Sendable {
         }
     }
 
+    // MARK: - Profiles
+
+    func listProfiles() async throws -> [ProfileSummary] {
+        ProfileCatalog.builtIn
+    }
+
+    func applyProfile(id: String) async throws -> CommandOutcome {
+        applyProfileInternal(id: id)
+    }
+
+    private func applyProfileInternal(id: String) -> CommandOutcome {
+        guard let profile = ProfileCatalog.profile(for: id) else {
+            return CommandOutcome(
+                message: "[mock] unknown profile \(id)",
+                suggestions: [], pendingAction: nil, executedResult: nil
+            )
+        }
+        lock.withLock {
+            activeProfile = profile.id
+            activeLayout = profile.layoutPreset
+            readabilityDensity = profile.readabilityDensity
+        }
+        return CommandOutcome(
+            message: "Applied the \(profile.name) profile.",
+            suggestions: [],
+            pendingAction: nil,
+            executedResult: ActionResult(
+                actionSummary: "apply_profile(\(profile.id))",
+                succeeded: true,
+                detail: "[mock] applied \(profile.name) "
+                    + "(layout \(profile.layoutPreset))"
+            ),
+            executedLayoutPreset: profile.layoutPreset,
+            activeProfile: profile.id,
+            readabilityDensity: profile.readabilityDensity
+        )
+    }
+
     // MARK: - Introspection
 
     func listLayouts() async throws -> [LayoutSummary] {
@@ -148,7 +194,9 @@ final class MockBackendClient: BackendClient, @unchecked Sendable {
     }
 
     func getStatus() async throws -> BackendStatus {
-        let (layout, pending) = lock.withLock { (activeLayout, pendingAction) }
+        let (layout, pending, profile, density) = lock.withLock {
+            (activeLayout, pendingAction, activeProfile, readabilityDensity)
+        }
         return BackendStatus(
             modelStatus: ModelStatus(
                 providerName: "mock",
@@ -162,8 +210,24 @@ final class MockBackendClient: BackendClient, @unchecked Sendable {
                 completionTokens: 450,
                 lastError: nil
             ),
-            pendingAction: pending
+            pendingAction: pending,
+            activeProfile: profile,
+            readabilityDensity: density
         )
+    }
+
+    private static func matchProfile(in lowered: String) -> String? {
+        let phrases: [(String, String)] = [
+            ("research mode", "research"), ("research profile", "research"),
+            ("coding mode", "coding"), ("coding profile", "coding"),
+            ("reading mode", "reading"), ("make this readable", "reading"),
+            ("make it readable", "reading"),
+            ("focus mode", "focus"),
+            ("ai workspace", "ai_workspace"), ("ai mode", "ai_workspace"),
+            ("debugging mode", "debugging"), ("debug mode", "debugging"),
+            ("compact travel", "compact_travel"), ("travel mode", "compact_travel"),
+        ]
+        return phrases.first(where: { lowered.contains($0.0) })?.1
     }
 
     private static func matchLayout(in lowered: String) -> String? {

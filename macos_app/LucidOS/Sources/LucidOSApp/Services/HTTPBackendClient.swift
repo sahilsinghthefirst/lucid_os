@@ -65,19 +65,17 @@ final class HTTPBackendClient: BackendClient {
             )
         }
 
-        // If a layout tool executed, extract the preset so the overlay can
-        // drive desktop control. set_layout carries preset in its arguments;
-        // apply_custom_layout resolves to the custom preset.
-        let layoutTools: Set<String> = ["set_layout", "apply_custom_layout"]
+        // If a layout-affecting tool executed (set_layout, apply_custom_layout,
+        // or apply_profile), the authoritative resulting layout is in the
+        // response's active_layout — the signal for desktop control.
+        let layoutTools: Set<String> = [
+            "set_layout", "apply_custom_layout", "apply_profile",
+        ]
         var executedLayoutPreset: String? = nil
         if response.executed == true, let tool = response.result?.tool,
            layoutTools.contains(tool) {
-            if tool == "set_layout",
-               let preset = response.actions.first?.arguments["preset"]?.description {
-                executedLayoutPreset = preset
-            } else {
-                executedLayoutPreset = "custom_prompt_layout"
-            }
+            executedLayoutPreset = response.active_layout
+                ?? response.actions.first?.arguments["preset"]?.description
         }
 
         // Informational/e.g. future multi-option responses: surface any
@@ -101,7 +99,34 @@ final class HTTPBackendClient: BackendClient {
             suggestions: suggestions,
             pendingAction: pendingAction,
             executedResult: executedResult,
-            executedLayoutPreset: executedLayoutPreset
+            executedLayoutPreset: executedLayoutPreset,
+            activeProfile: response.active_profile,
+            readabilityDensity: response.readability_density
+        )
+    }
+
+    func listProfiles() async throws -> [ProfileSummary] {
+        let response: ProfilesResponseDTO = try await get(path: "/profiles")
+        return response.profiles
+    }
+
+    func applyProfile(id: String) async throws -> CommandOutcome {
+        let dto: ProfileApplyResponseDTO = try await post(
+            path: "/profile", body: ["id": id]
+        )
+        let result = ActionResult(
+            actionSummary: dto.message,
+            succeeded: dto.ok,
+            detail: dto.message
+        )
+        return CommandOutcome(
+            message: dto.message,
+            suggestions: [],
+            pendingAction: nil,
+            executedResult: result,
+            executedLayoutPreset: dto.executed ? dto.active_layout : nil,
+            activeProfile: dto.active_profile,
+            readabilityDensity: dto.readability_density
         )
     }
 
@@ -156,7 +181,9 @@ final class HTTPBackendClient: BackendClient {
                 completionTokens: 0,
                 lastError: nil
             ),
-            pendingAction: pendingAction
+            pendingAction: pendingAction,
+            activeProfile: dto.active_profile,
+            readabilityDensity: dto.readability_density
         )
     }
 
@@ -238,6 +265,23 @@ private struct CommandResponseDTO: Decodable {
     var executed: Bool?
     var result: ExecutionResultDTO?
     var pending_action: PendingActionDTO?
+    // Profiles sprint (optional):
+    var active_layout: String?
+    var active_profile: String?
+    var readability_density: ReadabilityDensity?
+}
+
+private struct ProfilesResponseDTO: Decodable {
+    var profiles: [ProfileSummary]
+}
+
+private struct ProfileApplyResponseDTO: Decodable {
+    var ok: Bool
+    var message: String
+    var executed: Bool
+    var active_profile: String?
+    var active_layout: String?
+    var readability_density: ReadabilityDensity?
 }
 
 struct PendingActionDTO: Decodable {
@@ -289,6 +333,9 @@ private struct StatusResponseDTO: Decodable {
     // Executor sprint (optional for compatibility):
     var last_command: String?
     var pending_action: PendingActionDTO?
+    // Profiles sprint (optional):
+    var active_profile: String?
+    var readability_density: ReadabilityDensity?
 }
 
 private struct ConfirmResponseDTO: Decodable {

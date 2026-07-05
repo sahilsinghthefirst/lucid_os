@@ -41,4 +41,7 @@ struct CommandOutcome: Equatable {
     /// signal for the overlay to (optionally) move real windows via the
     /// desktop controller. Nil for non-layout or non-executed outcomes.
     var executedLayoutPreset: String? = nil
+    /// Active profile / readability density after this command, when known.
+    var activeProfile: String? = nil
+    var readabilityDensity: ReadabilityDensity? = nil
 }
