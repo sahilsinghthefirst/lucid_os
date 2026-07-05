@@ -47,6 +47,15 @@ final class OverlayWindowController {
         panel.orderFrontRegardless()
     }
 
+    /// Bring the overlay into command mode and focus its prompt box. The
+    /// panel is non-activating, so making it key lets the prompt receive
+    /// keystrokes WITHOUT activating LucidOS as the frontmost app — when the
+    /// user dismisses (Esc), keyboard focus returns to their previous app.
+    func activateForCommand() {
+        state.openCommandMode()
+        panel.makeKeyAndOrderFront(nil)
+    }
+
     func repositionToWorkspaceScreen() {
         guard let screen = Self.workspaceScreen() else { return }
         panel.setFrame(screen.frame, display: true)

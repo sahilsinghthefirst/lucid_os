@@ -26,7 +26,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controller.show()
         overlayController = controller
 
-        let hotkeys = HotkeyService(state: state)
+        // Global Option+Space brings the overlay into command mode from any
+        // app and focuses the prompt without permanently stealing activation.
+        let hotkeys = HotkeyService(state: state) { [weak controller] in
+            controller?.activateForCommand()
+        }
         hotkeys.start()
         hotkeyService = hotkeys
 

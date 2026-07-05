@@ -1,13 +1,13 @@
-// Hotkey placeholder: opens command mode from anywhere.
+// Command hotkey: opens command mode. Option+Space, Esc to dismiss.
 //
-// V1 target binding: Option+Space → OPEN_COMMAND (mirrors the backend's
-// normalized input events; Esc → CANCEL is handled in the SwiftUI layer).
+// Two layers:
+//   1. A true GLOBAL hotkey (Carbon RegisterEventHotKey) so Option+Space
+//      works while Chrome/VS Code/Terminal/etc. are focused.
+//   2. A LOCAL NSEvent monitor for Esc (dismiss) and as an Option+Space
+//      fallback while the overlay itself is key — useful if global
+//      registration fails or conflicts.
 //
-// This sprint ships a local-monitor placeholder only. A truly global hotkey
-// (working while other apps are focused) needs either a Carbon
-// RegisterEventHotKey wrapper or an NSEvent global monitor, and global
-// monitors require Input Monitoring/Accessibility permission — deferred to
-// the permissions pass (docs/MACOS_OVERLAY_PLAN.md).
+// The reported HotkeyStatus lands on OverlayState for the dashboard.
 //
 // REQUIRES LOCAL MAC/XCODE VERIFICATION.
 
@@ -16,32 +16,42 @@ import AppKit
 @MainActor
 final class HotkeyService {
     private let state: OverlayState
+    private let onActivateCommand: () -> Void
     private var localMonitor: Any?
+    private let globalHotkey = GlobalHotkey()
 
-    init(state: OverlayState) {
+    init(state: OverlayState, onActivateCommand: @escaping () -> Void) {
         self.state = state
+        self.onActivateCommand = onActivateCommand
     }
 
     func start() {
-        // Local monitor: works while the overlay itself is key. Global
-        // hotkey is a TODO (see header).
+        // 1) Global Option+Space.
+        let registered = globalHotkey.register { [weak self] in
+            self?.onActivateCommand()
+        }
+
+        // 2) Local monitor: Esc always dismisses; Option+Space also works
+        // while the overlay is key (and is the fallback if global failed).
         localMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) {
             [weak self] event in
             guard let self else { return event }
-            if event.modifierFlags.contains(.option),
-               event.keyCode == 49 {  // 49 = Space
-                self.state.openCommandMode()
-                return nil  // consume
-            }
-            if event.keyCode == 53 {  // 53 = Esc
+            if event.keyCode == 53 {  // Esc
                 self.state.dismissToPassive()
+                return nil
+            }
+            if event.modifierFlags.contains(.option), event.keyCode == 49 {
+                self.onActivateCommand()
                 return nil
             }
             return event
         }
+
+        state.hotkeyStatus = registered ? .registered : .localOnlyFallback
     }
 
     func stop() {
+        globalHotkey.unregister()
         if let monitor = localMonitor {
             NSEvent.removeMonitor(monitor)
             localMonitor = nil

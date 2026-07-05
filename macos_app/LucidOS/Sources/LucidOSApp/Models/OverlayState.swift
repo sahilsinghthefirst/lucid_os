@@ -12,6 +12,7 @@ final class OverlayState: ObservableObject {
     // UI state
     @Published var mode: OverlayMode = .passive
     @Published var promptText: String = ""
+    @Published var hotkeyStatus: HotkeyStatus = .unavailable
 
     // Backend connection
     @Published var backendLabel: String = "Mock"     // "Mock" / "HTTP"
