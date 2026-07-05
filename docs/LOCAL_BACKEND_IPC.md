@@ -7,11 +7,23 @@ Python backend's localhost HTTP server (`lucidos serve`). Implemented in
 ## Purpose
 
 The safety boundary in LucidOS is a **process boundary**
-(docs/ARCHITECTURE.md): the Python backend decides, the macOS app executes.
-This server is the decision side's API. It **never executes anything** — it
-returns *proposed* actions that already passed the tool registry and safety
-guard; `/confirm` and `/cancel` are acknowledgment stubs until the macOS
-executor sprint.
+(docs/ARCHITECTURE.md): the Python backend decides; real desktop execution
+belongs to the macOS app. This server is the decision side's API.
+
+As of the **executor sprint**, the backend has its first real execution
+path, deliberately limited to **backend in-memory state**:
+
+- Safe, no-confirmation actions (the layout tools) execute immediately from
+  `/command` — `active_layout` changes in `RuntimeState`; **no real windows
+  move**.
+- Confirmation-required actions are **parked server-side** as a pending
+  action and returned in the response; they execute only via `/confirm`
+  (or are dropped via `/cancel`). Nothing confirmation-required ever runs
+  from `/command`.
+- Non-layout tools are *recorded, not performed* even when confirmed;
+  `run_shell_command` execution is refused outright this sprint.
+- The executor re-checks the safety guard at execution time (defense in
+  depth) — blocked categories can never run.
 
 In V1 the command router behind `/command` is a deterministic keyword stub —
 **no LLM is called**, no Ollama, no shell, no window control.
@@ -77,9 +89,9 @@ curl -X POST http://127.0.0.1:4517/command \
 | `GET /status` | provider/model/layout/input status + usage estimate |
 | `GET /layouts` | presets from the layout engine |
 | `GET /tools` | safe tool registry declarations |
-| `POST /command` | natural-language text → validated action plan |
-| `POST /confirm` | acknowledge a pending action (stub; executes nothing) |
-| `POST /cancel` | refuse a pending action (stub) |
+| `POST /command` | text → validated plan; executes safe actions (state-only), parks confirmation-required ones |
+| `POST /confirm` | execute the pending action by id and clear it |
+| `POST /cancel` | drop the pending action by id without executing |
 
 Errors: unknown routes → `404 {"ok": false, "error": ...}`; invalid JSON,
 missing fields, or oversized bodies (>64 KiB) → `400` with the same shape.
@@ -101,9 +113,19 @@ missing fields, or oversized bodies (>64 KiB) → `400` with the same shape.
   "gaze_status": "simulated",
   "emg_status": "simulated",
   "silent_input_status": "typed",
-  "usage": {"kind": "estimate", "used": 0, "limit": null}
+  "usage": {"kind": "estimate", "used": 0, "limit": null},
+  "last_command": "make a research layout",
+  "last_action_result": {"ok": true, "executed": true, "tool": "set_layout",
+                         "detail": "Active layout set to research (backend state only; no windows moved)"},
+  "pending_action": null
 }
 ```
+
+`active_layout`, `last_command`, `last_action_result`, and `pending_action`
+are live runtime state; the provider fields are still stub constants. If a
+confirmation is pending, `pending_action` carries
+`{id, tool, arguments, side_effects}` so the overlay can restore its confirm
+card (e.g. after a relaunch).
 
 `GET /layouts` (truncated)
 ```json
@@ -119,7 +141,8 @@ missing fields, or oversized bodies (>64 KiB) → `400` with the same shape.
   "side_effects": ["moves/resizes visible windows"]}]}
 ```
 
-`POST /command` — request `{"text": "make a research layout"}`
+`POST /command` — request `{"text": "make a research layout"}` (safe →
+executed immediately, state-only):
 ```json
 {
   "ok": true,
@@ -133,21 +156,67 @@ missing fields, or oversized bodies (>64 KiB) → `400` with the same shape.
       "side_effects": ["moves/resizes visible windows"]
     }
   ],
-  "requires_confirmation": false
+  "requires_confirmation": false,
+  "executed": true,
+  "result": {"ok": true, "executed": true, "tool": "set_layout",
+             "detail": "Active layout set to research (backend state only; no windows moved)"},
+  "pending_action": null
 }
 ```
 
-Stub router phrases: `research layout`, `coding layout`, `two column layout`,
-`three column layout`, `list layouts`, `list tools`, `help`; anything else
-gets a polite unknown-command fallback with no actions.
-
-`POST /confirm` — request `{"id": "cmd-…#0"}`
+`POST /command` — request `{"text": "dark mode"}` (confirmation-required →
+parked, **not executed**):
 ```json
-{"ok": true, "id": "cmd-…#0", "executed": false,
- "detail": "[stub] action cmd-…#0 confirmed; execution is not implemented in the V1 IPC stub"}
+{
+  "ok": true,
+  "command_id": "cmd-1a2b3c4d5e6f",
+  "message": "Switch system appearance to dark (requires your confirmation).",
+  "actions": [
+    {
+      "tool": "change_system_setting",
+      "arguments": {"setting": "appearance", "value": "dark"},
+      "requires_confirmation": true,
+      "side_effects": ["modifies a system setting"]
+    }
+  ],
+  "requires_confirmation": true,
+  "executed": false,
+  "result": null,
+  "pending_action": {
+    "id": "pending-58ecfaeabd72",
+    "tool": "change_system_setting",
+    "arguments": {"setting": "appearance", "value": "dark"},
+    "side_effects": ["modifies a system setting"]
+  }
+}
 ```
 
-`/cancel` mirrors `/confirm` with `cancelled` wording.
+At most one action is pending at a time; a newer confirmation-required
+command replaces the previous pending action (whose id then fails safe).
+
+Stub router phrases: `research layout`, `coding layout`, `two column layout`,
+`three column layout`, `dark mode` / `light mode` (confirmation-required),
+`list layouts`, `list tools`, `help`; anything else gets a polite
+unknown-command fallback with no actions.
+
+`POST /confirm` — request `{"id": "pending-58ecfaeabd72"}`
+```json
+{"ok": true, "id": "pending-58ecfaeabd72", "executed": false,
+ "detail": "[stub] change_system_setting recorded; desktop control is not implemented in this sprint",
+ "result": {"ok": true, "executed": false, "tool": "change_system_setting", "detail": "…"}}
+```
+(`executed` is `true` only when state actually changed — e.g. confirming a
+layout action. Non-layout tools are recorded, not performed, in V1.)
+
+`POST /cancel` — request `{"id": "pending-…"}`
+```json
+{"ok": true, "id": "pending-…", "executed": false,
+ "detail": "Action pending-… (change_system_setting) cancelled by user",
+ "result": {"ok": true, "executed": false, "tool": "change_system_setting", "detail": "…"}}
+```
+
+Unknown or stale ids on either endpoint →
+`404 {"ok": false, "error": "No pending action with id '…'"}`.
 
 ## Safety notes
 
@@ -161,10 +230,12 @@ gets a polite unknown-command fallback with no actions.
 
 ## Known limitations
 
-- `/confirm`/`/cancel` don't track pending actions server-side yet — they
-  echo the id. Real pending-action bookkeeping arrives with the executor.
-- `/status` values are stub constants (`mock-local` etc.); they'll come from
-  the provider layer once the model-backed router lands.
+- Execution is **state-only**: `active_layout` changes in backend memory;
+  no windows move until the macOS Accessibility executor lands. State is
+  in-memory and resets when the server restarts.
+- Non-layout tools are recorded, not performed, even after confirmation;
+  shell execution is refused outright this sprint.
+- `/status` provider fields are still stub constants (`mock-local` etc.).
 - No auth on the socket. Acceptable only because of the localhost-only bind;
   revisit (peer-credential or token handshake) before any LAN mode.
 

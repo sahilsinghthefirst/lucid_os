@@ -58,9 +58,16 @@ user intent → command router → structured action plan → safety validation
 - **`safety_guard`** — evaluates every `ProposedAction` against the block list
   and confirmation list in [SAFETY_MODEL.md](SAFETY_MODEL.md). Returns a
   `SafetyDecision`: blocked / needs-confirmation / allowed.
-- *(future)* `command_router` / `action_planner` — turns model output
-  (structured JSON) into `ProposedAction`s; retries once on invalid JSON with
-  a repair prompt, then fails safely.
+- **`command_router`** — V1 stub: deterministic keyword routing (no LLM)
+  that emits guard-validated `PlannedAction`s. The model-backed router
+  (structured JSON, one repair retry, fail-safe) replaces its internals
+  later behind the same interface.
+- **`executor`** — `PendingAction` + single-slot `PendingActionStore`
+  (stale ids fail safe), `RuntimeState` (active_layout / last_command /
+  last_action_result), and an `Executor` that re-checks the safety guard at
+  execution time. V1 side effects are in-memory state only: layout tools
+  update `active_layout`, everything else is recorded-not-performed, shell
+  execution refused.
 
 ### `layout_engine/`
 - `Rect` in normalized coordinates (0.0–1.0) so presets are

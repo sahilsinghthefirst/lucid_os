@@ -118,3 +118,4 @@ Last verified on macOS 26.5 (arm64), 2026-07-05 — see `docs/DEVLOG.md`.
 | Overlay on XREAL ultrawide display | requires glasses + Mac verification (only a single built-in display was present) |
 | Accessibility window control | not in this sprint (executor stage) |
 | Backend IPC (HTTP client) | ✅ verified on a Mac (2026-07-05): overlay in `LUCIDOS_BACKEND_MODE=http` connects to `lucidos serve` (live `GET /status 200`); every response DTO decodes; offline degrades cleanly. Prompt-submit *rendering* still needs a human eyeball. |
+| Executor confirm flow (pending → confirm/cancel) | backend verified on Linux (110 pytest + live smoke); Swift CommandOutcome/pending-card flow **requires local Mac/Xcode verification** — try "make a research layout" (layout updates) and "dark mode" (confirm card with pending id) |

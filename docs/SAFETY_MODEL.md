@@ -17,6 +17,13 @@ model output (JSON) → parse → tool exists in registry? → safety guard
   → allowed             → execute → report result
 ```
 
+Executor V1 (current state): confirmation-required actions are parked
+server-side as a single pending action and execute **only** via `/confirm`;
+the executor re-runs the safety guard at execution time; its side effects
+are limited to backend in-memory state (`active_layout`) — no real windows
+move, non-layout tools are recorded-not-performed, and shell execution is
+refused even after confirmation.
+
 ## Tool contract
 
 Every tool in the registry **must** declare:

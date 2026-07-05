@@ -5,6 +5,77 @@ an entry here (newest first). Required by AGENTS.md.
 
 ---
 
+## 2026-07-05 — Executor sprint v1 (Claude Code, Fable 5)
+
+**Model/tool:** Claude Code remote (Linux) session, branch
+`claude/executor-v1` (from `claude/local-ipc-verify-v1`).
+
+**What was implemented**
+
+- **`agent_core/executor.py`:** `PendingAction`, thread-safe single-slot
+  `PendingActionStore` (a new pending action replaces the old; stale ids
+  fail safe), `ExecutionResult`, `RuntimeState` (active_layout /
+  last_command / last_action_result), and `Executor` that re-checks the
+  safety guard at execution time. V1 side effects are **backend in-memory
+  state only**: `set_layout`/`apply_custom_layout` update `active_layout`
+  (validating the preset exists); every other V1-safe tool is
+  recorded-not-performed; `run_shell_command` execution is refused even
+  with confirmation.
+- **IPC behavior:** `/command` executes safe actions immediately
+  (state-only) and returns `executed` + `result`; confirmation-required
+  actions are parked and returned as `pending_action` — never executed from
+  `/command`. `/confirm` resolves by id, executes through the executor, and
+  clears; `/cancel` clears without executing; unknown/stale ids → 404 JSON
+  errors. `/status` now reports live `active_layout`, `last_command`,
+  `last_action_result`, and `pending_action`.
+- **Router:** new confirmation-required phrase `dark mode`/`light mode` →
+  `change_system_setting` proposal (executor stubs it — no real setting
+  changes); `_plan_action` generalization.
+- **Swift:** `BackendClient.sendCommand` now returns `CommandOutcome`
+  (message / suggestions / server-side `pendingAction` / `executedResult`).
+  Pending actions auto-show the confirm card carrying the **real pending
+  id** (+ shown on the card); Confirm→`/confirm`, Cancel→`/cancel`, both
+  refresh status afterwards; executed layout commands refresh
+  `active_layout`; `refreshStatus` restores a server-side pending card
+  after relaunch without clobbering one on screen. Command mode shows the
+  backend message + last result line. `MockBackendClient` mirrors the
+  contract statefully (mock layout state + parked pending action).
+
+**Tests run**
+
+- `pytest backend/tests` — **110 passed** (96 prior, +14 executor
+  unit/endpoint tests; the two obsolete confirm/cancel stub tests were
+  updated to the new unknown-id-is-an-error semantics).
+- Linux smoke test against a live `lucidos serve`: research layout →
+  `active_layout: research` in /status; dark mode → pending parked, visible
+  in /status, confirm executes-and-clears (stale confirm 404s), cancel
+  clears without executing.
+- Swift: **not compiled here** (no toolchain) — `swift build` / `swift
+  test` and the overlay round trip **require local Mac/Xcode verification**.
+  OverlayStateTests rewritten for the new flow (9 tests) +
+  BackendModeTests gained pending/result DTO decode tests (7 tests).
+
+**Known issues / limitations**
+
+- Execution is state-only and in-memory (resets on server restart); no real
+  windows move until the Accessibility executor lands.
+- At most one pending action at a time (deliberate V1 simplification).
+- `/status` provider fields still stub constants.
+- Push from this environment still blocked (GitHub App write access);
+  branch handed off as a git bundle.
+
+**Next recommended task**
+
+On a local Mac: build/test the Swift package, then verify the executor flow
+end-to-end in the real overlay (research layout updates the passive bar's
+layout; dark mode shows the confirm card with pending id; confirm/cancel
+resolve against the server; offline still degrades). Then the
+**Accessibility executor sprint**: real `set_layout` window placement in the
+macOS app behind the same confirm flow, gated by an explicit
+"enable desktop control" setting that defaults to off.
+
+---
+
 ## 2026-07-05 — Local Mac IPC verification sprint (Claude Code, Opus 4.8)
 
 **Model/tool:** Claude Code, **local Mac** session, branch
