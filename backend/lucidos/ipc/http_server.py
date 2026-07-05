@@ -33,6 +33,7 @@ from lucidos.agent_core.executor import (
 )
 from lucidos.agent_core.safety_guard import ProposedAction
 from lucidos.layout_engine import list_presets
+from lucidos.profiles import build_default_profiles
 
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 4517
@@ -44,7 +45,10 @@ ROUTES = (
     "GET /status",
     "GET /layouts",
     "GET /tools",
+    "GET /profiles",
+    "GET /profiles/{id}",
     "POST /command",
+    "POST /profile",
     "POST /confirm",
     "POST /cancel",
 )
@@ -56,6 +60,8 @@ def _status_payload(server: "LucidHTTPServer") -> dict[str, Any]:
         "active_model": "mock-local",
         "active_provider": "mock",
         "active_layout": server.state.active_layout,
+        "active_profile": server.state.active_profile,
+        "readability_density": server.state.readability_density,
         "current_machine": socket.gethostname(),
         "gaze_status": "simulated",
         "emg_status": "simulated",
@@ -65,6 +71,10 @@ def _status_payload(server: "LucidHTTPServer") -> dict[str, Any]:
         "last_action_result": server.state.last_action_result,
         "pending_action": pending.to_dict() if pending else None,
     }
+
+
+def _profiles_payload(server: "LucidHTTPServer") -> dict[str, Any]:
+    return {"profiles": [p.summary_dict() for p in server.profiles.all()]}
 
 
 def _layouts_payload() -> dict[str, Any]:
@@ -163,6 +173,10 @@ class _Handler(BaseHTTPRequestHandler):
             self._send_json(200, _layouts_payload())
         elif path == "/tools":
             self._send_json(200, _tools_payload(self.server.registry))
+        elif path == "/profiles":
+            self._send_json(200, _profiles_payload(self.server))
+        elif path.startswith("/profiles/"):
+            self._handle_get_profile(path[len("/profiles/"):])
         else:
             self._send_error_json(404, f"Unknown route: GET {path}")
 
@@ -170,12 +184,21 @@ class _Handler(BaseHTTPRequestHandler):
         path = self.path.split("?", 1)[0]
         if path == "/command":
             self._handle_command()
+        elif path == "/profile":
+            self._handle_profile()
         elif path == "/confirm":
             self._handle_confirm_or_cancel(confirmed=True)
         elif path == "/cancel":
             self._handle_confirm_or_cancel(confirmed=False)
         else:
             self._send_error_json(404, f"Unknown route: POST {path}")
+
+    def _handle_get_profile(self, profile_id: str) -> None:
+        profile = self.server.profiles.get(profile_id)
+        if profile is None:
+            self._send_error_json(404, f"Unknown profile {profile_id!r}")
+            return
+        self._send_json(200, {"profile": profile.to_dict()})
 
     # MARK: handlers
 
@@ -215,7 +238,41 @@ class _Handler(BaseHTTPRequestHandler):
                 payload["executed"] = result.executed
                 payload["result"] = result.to_dict()
 
+        # Always surface the resulting state so the overlay can update the
+        # active profile/layout and drive desktop control without a second
+        # round trip.
+        payload["active_layout"] = server.state.active_layout
+        payload["active_profile"] = server.state.active_profile
+        payload["readability_density"] = server.state.readability_density
         self._send_json(200, payload)
+
+    def _handle_profile(self) -> None:
+        body = self._read_json_body()
+        if body is None:
+            return
+        profile_id = body.get("id")
+        if not isinstance(profile_id, str) or not profile_id:
+            self._send_error_json(400, "Field 'id' (string) is required")
+            return
+        server = self.server
+        if server.profiles.get(profile_id) is None:
+            self._send_error_json(404, f"Unknown profile {profile_id!r}")
+            return
+        result = server.executor.execute(
+            ProposedAction("apply_profile", {"profile": profile_id})
+        )
+        self._send_json(
+            200,
+            {
+                "ok": result.ok,
+                "message": result.detail,
+                "executed": result.executed,
+                "active_profile": server.state.active_profile,
+                "active_layout": server.state.active_layout,
+                "readability_density": server.state.readability_density,
+                "result": result.to_dict(),
+            },
+        )
 
     def _handle_confirm_or_cancel(self, confirmed: bool) -> None:
         body = self._read_json_body()
@@ -276,10 +333,13 @@ class LucidHTTPServer(ThreadingHTTPServer):
     def __init__(self, host: str, port: int, verbose: bool = False) -> None:
         self.registry = build_default_registry()
         guard = SafetyGuard(self.registry)
-        self.router = StubCommandRouter(self.registry, guard)
+        self.profiles = build_default_profiles()
+        self.router = StubCommandRouter(self.registry, guard, self.profiles)
         self.state = RuntimeState()
         self.pending = PendingActionStore()
-        self.executor = Executor(self.registry, guard, self.state)
+        self.executor = Executor(
+            self.registry, guard, self.state, self.profiles
+        )
         self.verbose = verbose
         super().__init__((host, port), _Handler)
 

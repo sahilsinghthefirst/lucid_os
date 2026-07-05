@@ -149,6 +149,49 @@ _register(
 
 _register(
     LayoutPreset(
+        name="reading",
+        description="One large centered reading region, minimal sides.",
+        designed_for_aspect="32:9",
+        slots=(Slot("document", Rect(0.20, 0.0, 0.60, 1.0)),),
+    )
+)
+
+_register(
+    LayoutPreset(
+        name="focus",
+        description="One dominant centered region; least clutter.",
+        designed_for_aspect="32:9",
+        slots=(Slot("main", Rect(0.25, 0.0, 0.50, 1.0)),),
+    )
+)
+
+_register(
+    LayoutPreset(
+        name="debugging",
+        description="Editor primary, terminal/logs, browser/docs.",
+        designed_for_aspect="32:9",
+        slots=(
+            Slot("editor", Rect(0.0, 0.0, 0.45, 1.0)),
+            Slot("logs", Rect(0.45, 0.0, 0.25, 1.0)),
+            Slot("reference", Rect(0.70, 0.0, 0.30, 1.0)),
+        ),
+    )
+)
+
+_register(
+    LayoutPreset(
+        name="compact_travel",
+        description="Two wide readable regions; fewer, bigger areas.",
+        designed_for_aspect="any",
+        slots=(
+            Slot("main", Rect(0.0, 0.0, 0.62, 1.0)),
+            Slot("side", Rect(0.62, 0.0, 0.38, 1.0)),
+        ),
+    )
+)
+
+_register(
+    LayoutPreset(
         name="custom_prompt_layout",
         description=(
             "Template for model-generated layouts: starts as a single "

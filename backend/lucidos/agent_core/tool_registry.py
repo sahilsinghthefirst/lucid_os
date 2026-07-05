@@ -178,6 +178,24 @@ def build_default_registry() -> ToolRegistry:
     )
     registry.register(
         ToolSpec(
+            name="apply_profile",
+            description=(
+                "Apply a viewing profile: set the active profile, readability "
+                "density, and workspace layout (backend state only)."
+            ),
+            input_schema={
+                "type": "object",
+                "properties": {"profile": {"type": "string"}},
+                "required": ["profile"],
+            },
+            requires_confirmation=False,
+            v1_safe=True,
+            side_effects=("switches the viewing profile and workspace layout",),
+            category=ToolCategory.LAYOUT,
+        )
+    )
+    registry.register(
+        ToolSpec(
             name="capture_note",
             description=(
                 "Append a Markdown note (summary, source, timestamp) to the "

@@ -18,9 +18,30 @@ from lucidos.agent_core.tool_registry import ToolRegistry
 from lucidos.layout_engine import list_presets
 
 HELP_TEXT = (
-    "Try: 'research layout', 'coding layout', 'two column layout', "
-    "'three column layout', 'dark mode' (requires confirmation), "
-    "'list layouts', 'list tools', or 'help'."
+    "Try a profile: 'research mode', 'coding mode', 'reading mode', "
+    "'focus mode', 'ai workspace', 'debugging mode', 'compact travel', "
+    "'make this readable'. Or a raw layout: 'two column layout', "
+    "'three column layout'. Also 'dark mode' (requires confirmation), "
+    "'list layouts', 'list tools', 'help'."
+)
+
+# Profile phrases → profile id. Checked BEFORE raw layout keywords so
+# "research mode" applies the profile (not just the layout). First match wins.
+_PROFILE_KEYWORDS: tuple[tuple[str, str], ...] = (
+    ("research mode", "research"),
+    ("research profile", "research"),
+    ("coding mode", "coding"),
+    ("coding profile", "coding"),
+    ("reading mode", "reading"),
+    ("make this readable", "reading"),
+    ("make it readable", "reading"),
+    ("focus mode", "focus"),
+    ("ai workspace", "ai_workspace"),
+    ("ai mode", "ai_workspace"),
+    ("debugging mode", "debugging"),
+    ("debug mode", "debugging"),
+    ("compact travel", "compact_travel"),
+    ("travel mode", "compact_travel"),
 )
 
 
@@ -78,9 +99,19 @@ _LAYOUT_KEYWORDS: tuple[tuple[str, str], ...] = (
 class StubCommandRouter:
     """Deterministic router over the registry + guard. No LLM, no execution."""
 
-    def __init__(self, registry: ToolRegistry, guard: SafetyGuard) -> None:
+    def __init__(
+        self,
+        registry: ToolRegistry,
+        guard: SafetyGuard,
+        profiles: "Any | None" = None,
+    ) -> None:
         self._registry = registry
         self._guard = guard
+        if profiles is None:
+            from lucidos.profiles import build_default_profiles
+
+            profiles = build_default_profiles()
+        self._profiles = profiles
 
     def route(self, text: str) -> CommandResponse:
         command_id = f"cmd-{uuid.uuid4().hex[:12]}"
@@ -114,6 +145,12 @@ class StubCommandRouter:
                 ok=True, command_id=command_id, message=HELP_TEXT
             )
 
+        # Profiles first: "research mode" applies the profile, not just the
+        # raw "research" layout.
+        for phrase, profile_id in _PROFILE_KEYWORDS:
+            if phrase in normalized and self._profiles.has(profile_id):
+                return self._plan_profile(command_id, profile_id)
+
         for keyword, preset in _LAYOUT_KEYWORDS:
             if keyword in normalized:
                 return self._plan_layout(command_id, preset)
@@ -144,6 +181,16 @@ class StubCommandRouter:
             tool="set_layout",
             arguments={"preset": preset},
             message=f"Switch to the {preset} layout.",
+        )
+
+    def _plan_profile(self, command_id: str, profile_id: str) -> CommandResponse:
+        profile = self._profiles.get(profile_id)
+        name = profile.name if profile is not None else profile_id
+        return self._plan_action(
+            command_id,
+            tool="apply_profile",
+            arguments={"profile": profile_id},
+            message=f"Apply the {name} profile.",
         )
 
     def _plan_action(

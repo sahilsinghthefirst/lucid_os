@@ -117,6 +117,8 @@ class RuntimeState:
     """Mutable backend runtime state reported via /status."""
 
     active_layout: str = "none"
+    active_profile: str = "none"
+    readability_density: str = "balanced"
     last_command: str = ""
     last_action_result: dict[str, Any] | None = field(default=None)
 
@@ -125,11 +127,22 @@ class Executor:
     """Executes validated actions with state-only side effects (V1)."""
 
     def __init__(
-        self, registry: ToolRegistry, guard: SafetyGuard, state: RuntimeState
+        self,
+        registry: ToolRegistry,
+        guard: SafetyGuard,
+        state: RuntimeState,
+        profiles: "ProfileRegistry | None" = None,
     ) -> None:
         self._registry = registry
         self._guard = guard
         self._state = state
+        # Imported lazily to keep agent_core free of a profiles dependency at
+        # import time; the profiles package depends only on layout_engine.
+        if profiles is None:
+            from lucidos.profiles import build_default_profiles
+
+            profiles = build_default_profiles()
+        self._profiles = profiles
 
     def execute(self, action: ProposedAction) -> ExecutionResult:
         # Defense in depth: re-validate at the moment of execution, even for
@@ -155,6 +168,9 @@ class Executor:
                     "even with confirmation",
                 )
             )
+
+        if action.tool_name == "apply_profile":
+            return self._finish(self._execute_profile(action))
 
         if action.tool_name in _LAYOUT_TOOLS:
             return self._finish(self._execute_layout(action))
@@ -207,6 +223,43 @@ class Executor:
             tool=action.tool_name,
             detail="Active layout set to custom_prompt_layout "
             "(backend state only; no windows moved)",
+        )
+
+    def _execute_profile(self, action: ProposedAction) -> ExecutionResult:
+        profile_id = action.arguments.get("profile")
+        profile = (
+            self._profiles.get(profile_id)
+            if isinstance(profile_id, str)
+            else None
+        )
+        if profile is None:
+            return ExecutionResult(
+                ok=False,
+                executed=False,
+                tool="apply_profile",
+                detail=f"Unknown profile {profile_id!r}",
+            )
+        # The profile's layout preset must be a real layout.
+        try:
+            get_preset(profile.layout_preset)
+        except KeyError as exc:
+            return ExecutionResult(
+                ok=False,
+                executed=False,
+                tool="apply_profile",
+                detail=str(exc),
+            )
+        self._state.active_profile = profile.id
+        self._state.readability_density = profile.readability.density.value
+        self._state.active_layout = profile.layout_preset
+        return ExecutionResult(
+            ok=True,
+            executed=True,
+            tool="apply_profile",
+            detail=f"Applied {profile.name} profile "
+            f"(layout {profile.layout_preset}, "
+            f"{profile.readability.density.value} density; "
+            "backend state only, no windows moved)",
         )
 
     def _finish(self, result: ExecutionResult) -> ExecutionResult:
