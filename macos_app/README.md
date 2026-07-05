@@ -77,11 +77,14 @@ swift run LucidOSApp   # overlay appears on the widest screen
 
 - Option+Space → command mode (local monitor only for now); Esc → passive.
 - **Backend modes:** Mock (default) or HTTP to the local Python server.
-  Run `lucidos serve` (repo root, after `pip install -e .`), set
-  `lucidos.backendMode` to `http` in UserDefaults, and the prompt box talks
-  to `127.0.0.1:4517` — full instructions in
-  [docs/LOCAL_BACKEND_IPC.md](../docs/LOCAL_BACKEND_IPC.md). If the server
-  is down the dashboard shows "offline" and the overlay keeps working.
+  Start the backend from the repo root (after `pip install -e ".[dev]"`):
+  `lucidos serve --host 127.0.0.1 --port 4517`. Then launch the overlay in
+  HTTP mode with the environment variable:
+  `LUCIDOS_BACKEND_MODE=http swift run LucidOSApp` (optionally
+  `LUCIDOS_BACKEND_PORT=4517`; host is always `127.0.0.1`). The prompt box then
+  talks to the server — full details and the alternate argument-domain switch
+  in [docs/LOCAL_BACKEND_IPC.md](../docs/LOCAL_BACKEND_IPC.md). If the server is
+  down the dashboard shows "offline" and the overlay keeps working.
 - To make a distributable .app: create a macOS App target in Xcode and add
   this package as a local dependency, or wrap the executable with an
   Info.plist (`LSUIElement = YES` to stay out of the Dock).
@@ -114,4 +117,4 @@ Last verified on macOS 26.5 (arm64), 2026-07-05 — see `docs/DEVLOG.md`.
 | Option+Space hotkey | ⚠️ local-monitor only (fires while overlay is key); global hotkey still deferred |
 | Overlay on XREAL ultrawide display | requires glasses + Mac verification (only a single built-in display was present) |
 | Accessibility window control | not in this sprint (executor stage) |
-| Backend IPC (HTTP client) | `HTTPBackendClient` + mode switch written; Python server + endpoints tested on Linux; Swift side requires local Mac/Xcode verification |
+| Backend IPC (HTTP client) | ✅ verified on a Mac (2026-07-05): overlay in `LUCIDOS_BACKEND_MODE=http` connects to `lucidos serve` (live `GET /status 200`); every response DTO decodes; offline degrades cleanly. Prompt-submit *rendering* still needs a human eyeball. |

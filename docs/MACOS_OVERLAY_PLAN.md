@@ -68,10 +68,13 @@ none (process-boundary safety, docs/ARCHITECTURE.md).
 trivially debuggable (`curl`); a WebSocket/SSE channel can be added later if
 status pushes need to be real-time. Never bound to non-loopback interfaces.
 
-**Client seam (implemented):** `BackendClient` protocol, with
-`MockBackendClient` (default) and `HTTPBackendClient` selected via
-`BackendMode.fromSettings()` (`lucidos.backendMode` = "mock"/"http" in
-UserDefaults; host pinned to 127.0.0.1) —
+**Client seam (implemented, Mac-verified 2026-07-05):** `BackendClient`
+protocol, with `MockBackendClient` (default) and `HTTPBackendClient` selected
+via `BackendMode.fromSettings()`. Selection order is env var
+(`LUCIDOS_BACKEND_MODE` = "mock"/"http") → UserDefaults
+(`lucidos.backendMode`) → "mock"; the port is `LUCIDOS_BACKEND_PORT` →
+`lucidos.backendPort` → 4517; host is always pinned to 127.0.0.1. The env var
+is the reliable switch for a bare `swift run` (see LOCAL_BACKEND_IPC.md) —
 
 ```swift
 sendCommand(text:)   // prompt → [SuggestedAction] (validated by backend)
@@ -86,6 +89,9 @@ cancelAction(id:)    // refuse a pending action
 `HTTPBackendClient` implements the same protocol against the stdlib Python
 server. An offline server degrades cleanly: `BackendError.offline`, the
 dashboard shows "offline", the overlay keeps running on last-known status.
+The expanded dashboard re-runs `getStatus()` each time it opens
+(`ExpandedDashboardView.task`), so the connected/offline line reflects reality
+if the backend was started or stopped since launch.
 
 **Safety invariants across the IPC boundary:**
 

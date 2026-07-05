@@ -5,6 +5,82 @@ an entry here (newest first). Required by AGENTS.md.
 
 ---
 
+## 2026-07-05 — Local Mac IPC verification sprint (Claude Code, Opus 4.8)
+
+**Model/tool:** Claude Code, **local Mac** session, branch
+`claude/local-ipc-verify-v1` (from `claude/local-ipc-backend-v1`).
+Goal: verify + fix the Swift overlay ↔ Python backend HTTP IPC on real macOS.
+No new product features; no Accessibility automation; no LLM/Ollama calls.
+
+**Environment:** macOS 26.5 (arm64), Python 3.14, CLT Swift 6.2.3 + Xcode
+26 (Swift 6.3.3). `swift test` uses the Xcode toolchain for XCTest.
+
+**Commands run**
+
+- `python3 -m venv .venv && source .venv/bin/activate && pip install -e ".[dev]"`
+  (note: `pytest` lives in the `[dev]` extra — plain `pip install -e .` omits it).
+- `pytest backend/tests`; `lucidos serve --host 127.0.0.1 --port 4517 --verbose`;
+  `curl` of `/health /status /layouts /tools` and `POST /command`.
+- `swift build`; `DEVELOPER_DIR=…/Xcode.app/… swift test`.
+- Standalone Swift probes (URL construction; live DTO decode against the
+  running server) and two real-app launches (HTTP-online, HTTP-offline) with
+  `CGWindowListCopyWindowInfo` + server-log inspection.
+
+**Backend tests:** `pytest backend/tests` — **96 passed**. Every endpoint
+returned the documented payload; `POST /command {"text":"make a research
+layout"}` → validated `set_layout {preset: research}` action.
+
+**Swift build/test:** clean build (0 warnings); **11/11 tests pass**
+(8 `OverlayStateTests` + 3 `BackendModeTests`, incl. offline resilience).
+
+**Manual / integration results**
+
+- **URL:** `appendingPathComponent("/command")` → `…:4517/command` (no double
+  slash). Not a bug on this macOS.
+- **DTO decode:** all five response DTOs decode correctly against the live
+  server (standalone probe mirroring `HTTPBackendClient`).
+- **Real overlay ↔ backend:** `LUCIDOS_BACKEND_MODE=http` + the built app
+  produced a live `GET /status 200` in the server's verbose log — the overlay
+  selects HTTP mode and connects. Panel on-screen at `.statusBar` level,
+  non-activating (unchanged from prior sprint).
+- **Offline:** with the server down, the HTTP-mode overlay still launches and
+  stays alive (empty log, no crash/freeze); dashboard reads "offline".
+
+**Files changed**
+
+- `Services/OverlaySettings.swift` — `backendModeName`/`backendPort` now honor
+  `LUCIDOS_BACKEND_MODE` / `LUCIDOS_BACKEND_PORT` env vars (first-wins over
+  UserDefaults, default "mock"/4517). This is the reliable switch for a bare
+  `swift run`; the previously-documented `defaults write lucidos.backendMode
+  http` was **malformed and never worked** (confirmed).
+- `Views/ExpandedDashboardView.swift` — `.task { refreshStatus }` on open so
+  the connected/offline line reflects reality when the dashboard is shown.
+- Docs: `LOCAL_BACKEND_IPC.md` (correct switch instructions + Mac verification
+  section), `MACOS_OVERLAY_PLAN.md`, `macos_app/README.md`.
+
+**Known issues / still manual**
+
+- The GUI can't be screen-captured or driven by the agent, so the *on-screen
+  rendering* of the three modes, the visible prompt→suggestion round trip, and
+  the live connected→offline flip when opening the dashboard were **not**
+  eyeballed. The HTTP round trip and decode underneath them are verified.
+- `Option+Space` remains local-monitor-only (fires while the overlay is key);
+  true global hotkey still deferred.
+- `/confirm` `/cancel` are still server-side acknowledgment stubs; `/status`
+  values are constants. No executor yet, by design.
+
+**Next recommended task**
+
+On a Mac with a visible session: `lucidos serve` +
+`LUCIDOS_BACKEND_MODE=http swift run LucidOSApp`, then visually walk passive →
+command → type "make a research layout" (watch the suggestion render) →
+Dashboard (watch connected → stop server → reopen dashboard → offline). Then
+start the **executor sprint**: real pending-action bookkeeping behind
+`/confirm`, and the first Accessibility-based `set_layout` execution gated by
+the overlay's confirm flow.
+
+---
+
 ## 2026-07-05 — Local IPC backend sprint (Claude Code, Fable 5)
 
 **Model/tool:** Claude Code remote (Linux) session, branch
