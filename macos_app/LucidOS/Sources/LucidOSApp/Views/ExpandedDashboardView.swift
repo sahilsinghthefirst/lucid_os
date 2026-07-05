@@ -4,6 +4,7 @@ import SwiftUI
 
 struct ExpandedDashboardView: View {
     @EnvironmentObject private var state: OverlayState
+    @Environment(\.backendClient) private var backend
 
     private let columns = [
         GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible()),
@@ -56,6 +57,10 @@ struct ExpandedDashboardView: View {
             }
         }
         .lucidPanel()
+        // Re-check connectivity every time the dashboard opens, so the
+        // connected/offline line reflects reality if the backend was started
+        // or stopped since launch (docs/LOCAL_BACKEND_IPC.md).
+        .task { await state.refreshStatus(from: backend) }
     }
 
     // MARK: - Small builders

@@ -16,14 +16,33 @@ struct OverlaySettings {
     }
 
     /// "mock" (default) or "http" — see BackendMode.fromSettings().
+    ///
+    /// Resolution order (first wins): the `LUCIDOS_BACKEND_MODE` environment
+    /// variable, then the persisted UserDefaults value, then "mock". The env
+    /// var is the reliable dev switch for a bare `swift run` executable, where
+    /// the UserDefaults domain is ambiguous (docs/LOCAL_BACKEND_IPC.md):
+    ///   LUCIDOS_BACKEND_MODE=http swift run LucidOSApp
     static var backendModeName: String {
-        get { defaults.string(forKey: Keys.backendMode) ?? "mock" }
+        get {
+            if let env = ProcessInfo.processInfo
+                .environment["LUCIDOS_BACKEND_MODE"], !env.isEmpty {
+                return env.lowercased()
+            }
+            return defaults.string(forKey: Keys.backendMode) ?? "mock"
+        }
         set { defaults.set(newValue, forKey: Keys.backendMode) }
     }
 
-    /// Port the future HTTPBackendClient will connect to on 127.0.0.1.
+    /// Port the HTTPBackendClient connects to on 127.0.0.1. Same resolution
+    /// order as backendModeName: `LUCIDOS_BACKEND_PORT` env var, then
+    /// UserDefaults, then the default LucidOS port (4517).
     static var backendPort: Int {
         get {
+            if let env = ProcessInfo.processInfo
+                .environment["LUCIDOS_BACKEND_PORT"],
+               let port = Int(env), port > 0 {
+                return port
+            }
             let value = defaults.integer(forKey: Keys.backendPort)
             return value == 0 ? 4517 : value  // default LucidOS port
         }
