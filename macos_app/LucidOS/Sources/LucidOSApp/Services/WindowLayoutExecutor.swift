@@ -87,11 +87,20 @@ final class WindowLayoutExecutor: DesktopController {
         let regions = mapper.regions(for: preset, in: bounds)
         guard !regions.isEmpty else { return .failed("no regions for preset") }
 
+        // Focus emphasizes the app the user is actually working in: the
+        // non-activating overlay leaves the user's real app frontmost, so put
+        // its window first — otherwise focus would grab the leftmost window
+        // (docs/VIEWING_PROFILES.md). Other presets keep discovery order.
+        let ordered = Self.windowsEmphasizingFrontmost(
+            windows, preset: preset,
+            frontmostApp: NSWorkspace.shared.frontmostApplication?.localizedName
+        )
+
         // Deterministic role-based assignment: classify each window, then map
         // roles → regions per the preset (e.g. coding: terminal|editor|docs).
         // Positional — a region with no assigned window is left empty
         // (partial layout), extra windows are left untouched.
-        let roles = windows.map { classifier.role(app: $0.appName, title: $0.title) }
+        let roles = ordered.map { classifier.role(app: $0.appName, title: $0.title) }
         let preferences = ProfileLayoutPlan.regionPreferences(
             for: preset, regionCount: regions.count
         )
@@ -102,11 +111,29 @@ final class WindowLayoutExecutor: DesktopController {
         var moved = 0
         for (regionIndex, windowIndex) in assignment.enumerated() {
             guard let windowIndex else { continue }
-            if Self.setFrame(regions[regionIndex], on: windows[windowIndex].element) {
+            if Self.setFrame(regions[regionIndex], on: ordered[windowIndex].element) {
                 moved += 1
             }
         }
         return .applied(moved: moved, regions: regions.count)
+    }
+
+    // MARK: - Window ordering
+
+    /// For the single-region `focus` preset, move the frontmost app's window to
+    /// the front so "focus mode" foregrounds what the user is working in rather
+    /// than the leftmost window. All other presets are returned unchanged, so
+    /// role-based assignment is unaffected. Pure/deterministic — unit-tested.
+    nonisolated static func windowsEmphasizingFrontmost(
+        _ windows: [DiscoveredWindow], preset: String, frontmostApp: String?
+    ) -> [DiscoveredWindow] {
+        guard preset == "focus", let front = frontmostApp,
+              let index = windows.firstIndex(where: { $0.appName == front }),
+              index != 0
+        else { return windows }
+        var reordered = windows
+        reordered.insert(reordered.remove(at: index), at: 0)
+        return reordered
     }
 
     // MARK: - Geometry

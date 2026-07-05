@@ -187,6 +187,50 @@ final class WindowLayoutExecutorTests: XCTestCase {
     }
 }
 
+// MARK: - Frontmost emphasis (focus preset)
+
+final class FrontmostEmphasisTests: XCTestCase {
+    private func window(_ app: String) -> DiscoveredWindow {
+        DiscoveredWindow(
+            appName: app, title: "",
+            frame: CGRect(x: 0, y: 0, width: 100, height: 100),
+            element: AXUIElementCreateApplication(getpid())
+        )
+    }
+
+    func testFocusPutsFrontmostWindowFirst() {
+        let windows = [window("Safari"), window("Terminal"), window("Xcode")]
+        let out = WindowLayoutExecutor.windowsEmphasizingFrontmost(
+            windows, preset: "focus", frontmostApp: "Xcode"
+        )
+        XCTAssertEqual(out.map { $0.appName }, ["Xcode", "Safari", "Terminal"])
+    }
+
+    func testFocusWithFrontmostAlreadyFirstIsUnchanged() {
+        let windows = [window("Xcode"), window("Safari")]
+        let out = WindowLayoutExecutor.windowsEmphasizingFrontmost(
+            windows, preset: "focus", frontmostApp: "Xcode"
+        )
+        XCTAssertEqual(out.map { $0.appName }, ["Xcode", "Safari"])
+    }
+
+    func testNonFocusPresetIsUnchanged() {
+        let windows = [window("Safari"), window("Terminal"), window("Xcode")]
+        let out = WindowLayoutExecutor.windowsEmphasizingFrontmost(
+            windows, preset: "coding", frontmostApp: "Xcode"
+        )
+        XCTAssertEqual(out.map { $0.appName }, ["Safari", "Terminal", "Xcode"])
+    }
+
+    func testFocusWithNoFrontmostMatchIsUnchanged() {
+        let windows = [window("Safari"), window("Terminal")]
+        let out = WindowLayoutExecutor.windowsEmphasizingFrontmost(
+            windows, preset: "focus", frontmostApp: "Xcode"
+        )
+        XCTAssertEqual(out.map { $0.appName }, ["Safari", "Terminal"])
+    }
+}
+
 // MARK: - Result summaries
 
 final class DesktopControlResultTests: XCTestCase {
