@@ -22,6 +22,29 @@ final class BackendModeTests: XCTestCase {
         )
     }
 
+    func testPendingActionDTODecodes() throws {
+        let json = """
+        {"id": "pending-abc123", "tool": "change_system_setting",
+         "arguments": {"setting": "appearance", "value": "dark"},
+         "side_effects": ["modifies a system setting"]}
+        """.data(using: .utf8)!
+        let dto = try JSONDecoder().decode(PendingActionDTO.self, from: json)
+        XCTAssertEqual(dto.id, "pending-abc123")
+        XCTAssertEqual(dto.tool, "change_system_setting")
+        XCTAssertEqual(dto.arguments["value"]?.description, "dark")
+        XCTAssertEqual(dto.side_effects, ["modifies a system setting"])
+    }
+
+    func testExecutionResultDTODecodes() throws {
+        let json = """
+        {"ok": true, "executed": true, "tool": "set_layout",
+         "detail": "Active layout set to research"}
+        """.data(using: .utf8)!
+        let dto = try JSONDecoder().decode(ExecutionResultDTO.self, from: json)
+        XCTAssertTrue(dto.ok && dto.executed)
+        XCTAssertEqual(dto.tool, "set_layout")
+    }
+
     @MainActor
     func testOfflineHTTPBackendDoesNotCrashState() async {
         // Port 1 is essentially guaranteed closed: the client must throw

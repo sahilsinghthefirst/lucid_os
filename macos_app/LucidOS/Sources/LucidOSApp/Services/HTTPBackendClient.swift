@@ -39,25 +39,61 @@ final class HTTPBackendClient: BackendClient {
 
     // MARK: - BackendClient
 
-    func sendCommand(text: String) async throws -> [SuggestedAction] {
+    func sendCommand(text: String) async throws -> CommandOutcome {
         let response: CommandResponseDTO = try await post(
             path: "/command", body: ["text": text]
         )
-        return response.actions.enumerated().map { index, action in
+
+        // Server-side pending action: carry the REAL pending id — /confirm
+        // and /cancel resolve by it.
+        let pendingAction = response.pending_action.map { dto in
             SuggestedAction(
-                id: "\(response.command_id)#\(index)",
-                toolName: action.tool,
-                summary: response.actions.count == 1
-                    ? response.message
-                    : "\(action.tool)",
-                argumentsDescription: action.arguments
-                    .map { "\($0.key): \($0.value.description)" }
-                    .sorted()
-                    .joined(separator: ", "),
-                sideEffects: action.side_effects,
-                requiresConfirmation: action.requires_confirmation
+                id: dto.id,
+                toolName: dto.tool,
+                summary: response.message,
+                argumentsDescription: Self.describe(arguments: dto.arguments),
+                sideEffects: dto.side_effects,
+                requiresConfirmation: true
             )
         }
+
+        let executedResult = response.result.map { dto in
+            ActionResult(
+                actionSummary: response.message,
+                succeeded: dto.ok,
+                detail: dto.detail
+            )
+        }
+
+        // Informational/e.g. future multi-option responses: surface any
+        // non-pending actions as plain suggestions (none in V1 stub router).
+        let suggestions: [SuggestedAction] =
+            (pendingAction != nil || executedResult != nil)
+            ? []
+            : response.actions.enumerated().map { index, action in
+                SuggestedAction(
+                    id: "\(response.command_id)#\(index)",
+                    toolName: action.tool,
+                    summary: response.message,
+                    argumentsDescription: Self.describe(arguments: action.arguments),
+                    sideEffects: action.side_effects,
+                    requiresConfirmation: action.requires_confirmation
+                )
+            }
+
+        return CommandOutcome(
+            message: response.message,
+            suggestions: suggestions,
+            pendingAction: pendingAction,
+            executedResult: executedResult
+        )
+    }
+
+    private static func describe(arguments: [String: JSONValue]) -> String {
+        arguments
+            .map { "\($0.key): \($0.value.description)" }
+            .sorted()
+            .joined(separator: ", ")
     }
 
     func listLayouts() async throws -> [LayoutSummary] {
@@ -81,6 +117,16 @@ final class HTTPBackendClient: BackendClient {
 
     func getStatus() async throws -> BackendStatus {
         let dto: StatusResponseDTO = try await get(path: "/status")
+        let pendingAction = dto.pending_action.map { pending in
+            SuggestedAction(
+                id: pending.id,
+                toolName: pending.tool,
+                summary: "Pending: \(pending.tool)",
+                argumentsDescription: Self.describe(arguments: pending.arguments),
+                sideEffects: pending.side_effects,
+                requiresConfirmation: true
+            )
+        }
         return BackendStatus(
             modelStatus: ModelStatus(
                 providerName: dto.active_provider,
@@ -93,7 +139,8 @@ final class HTTPBackendClient: BackendClient {
                 promptTokens: 0,
                 completionTokens: 0,
                 lastError: nil
-            )
+            ),
+            pendingAction: pendingAction
         )
     }
 
@@ -171,6 +218,24 @@ private struct CommandResponseDTO: Decodable {
     var message: String
     var actions: [ActionDTO]
     var requires_confirmation: Bool
+    // Executor sprint (optional so older servers still decode):
+    var executed: Bool?
+    var result: ExecutionResultDTO?
+    var pending_action: PendingActionDTO?
+}
+
+struct PendingActionDTO: Decodable {
+    var id: String
+    var tool: String
+    var arguments: [String: JSONValue]
+    var side_effects: [String]
+}
+
+struct ExecutionResultDTO: Decodable {
+    var ok: Bool
+    var executed: Bool
+    var tool: String
+    var detail: String
 }
 
 private struct LayoutsResponseDTO: Decodable {
@@ -205,6 +270,9 @@ private struct StatusResponseDTO: Decodable {
     var active_layout: String
     var current_machine: String
     var usage: UsageDTO
+    // Executor sprint (optional for compatibility):
+    var last_command: String?
+    var pending_action: PendingActionDTO?
 }
 
 private struct ConfirmResponseDTO: Decodable {

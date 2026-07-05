@@ -26,6 +26,7 @@ struct ConfirmActionView: View {
                     row(label: "Arguments", value: action.argumentsDescription)
                     row(label: "Side effects",
                         value: action.sideEffects.joined(separator: "; "))
+                    row(label: "Pending id", value: action.id)
                 }
 
                 HStack(spacing: 10) {

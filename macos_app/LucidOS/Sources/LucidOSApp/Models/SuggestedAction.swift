@@ -22,3 +22,19 @@ struct ActionResult: Codable, Equatable {
     var succeeded: Bool
     var detail: String
 }
+
+/// Everything the backend said about one submitted command.
+///
+/// Executor-sprint contract (docs/LOCAL_BACKEND_IPC.md):
+/// - `pendingAction` set → the backend parked a confirmation-required
+///   action server-side; the overlay must show the confirm card and resolve
+///   it via /confirm or /cancel with `pendingAction.id`.
+/// - `executedResult` set → the backend already executed a safe action
+///   (state-only in V1); nothing further to confirm.
+/// - neither → informational reply; `message` is the content.
+struct CommandOutcome: Equatable {
+    var message: String
+    var suggestions: [SuggestedAction]
+    var pendingAction: SuggestedAction?
+    var executedResult: ActionResult?
+}

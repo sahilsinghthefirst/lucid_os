@@ -1,6 +1,7 @@
 // Tests for the overlay's pure-logic layer (mode cycling, command flow,
-// confirmation gating). CANNOT run in Linux CI — the target imports SwiftUI
-// via OverlayState. Run locally with `swift test` in macos_app/LucidOS.
+// confirmation gating) against the mock backend, which mirrors the
+// executor-sprint backend contract. CANNOT run in Linux CI — run locally:
+// DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test
 //
 // REQUIRES LOCAL MAC/XCODE VERIFICATION.
 
@@ -25,17 +26,6 @@ final class OverlayStateTests: XCTestCase {
         XCTAssertEqual(state.mode, .passive)
     }
 
-    func testSubmitPromptProducesSuggestions() async {
-        let state = OverlayState()
-        let backend = MockBackendClient()
-        state.promptText = "three column layout please"
-        await state.submitPrompt(to: backend)
-        XCTAssertEqual(state.lastCommand, "three column layout please")
-        XCTAssertTrue(state.promptText.isEmpty)
-        XCTAssertFalse(state.suggestedActions.isEmpty)
-        XCTAssertEqual(state.suggestedActions.first?.toolName, "set_layout")
-    }
-
     func testEmptyPromptIsIgnored() async {
         let state = OverlayState()
         state.promptText = "   "
@@ -44,31 +34,54 @@ final class OverlayStateTests: XCTestCase {
         XCTAssertTrue(state.suggestedActions.isEmpty)
     }
 
-    func testConfirmationRequiredActionIsParkedNotExecuted() async {
+    func testLayoutCommandExecutesAndUpdatesActiveLayout() async {
         let state = OverlayState()
         let backend = MockBackendClient()
-        state.promptText = "open a shell"
+        state.promptText = "make a research layout"
         await state.submitPrompt(to: backend)
 
-        guard let shellAction = state.suggestedActions.first else {
-            return XCTFail("expected a suggestion")
-        }
-        XCTAssertTrue(shellAction.requiresConfirmation)
+        XCTAssertEqual(state.lastCommand, "make a research layout")
+        XCTAssertTrue(state.promptText.isEmpty)
+        // Executed directly — no confirmation, no pending card.
+        XCTAssertNil(state.pendingConfirmation)
+        XCTAssertEqual(state.lastActionResult?.succeeded, true)
+        // Status refresh picked up the new layout from the (stateful) mock.
+        XCTAssertEqual(state.activeLayout, "research")
+        XCTAssertFalse(state.lastBackendMessage.isEmpty)
+    }
 
-        await state.select(action: shellAction, backend: backend)
-        // Parked for confirmation — nothing executed yet.
-        XCTAssertEqual(state.pendingConfirmation, shellAction)
+    func testConfirmationRequiredCommandParksPendingWithoutExecuting() async {
+        let state = OverlayState()
+        let backend = MockBackendClient()
+        state.promptText = "switch to dark mode"
+        await state.submitPrompt(to: backend)
+
+        // Parked server-side and shown as a confirm card — nothing executed.
+        let pending = state.pendingConfirmation
+        XCTAssertNotNil(pending)
+        XCTAssertTrue(pending!.requiresConfirmation)
+        XCTAssertEqual(pending!.toolName, "change_system_setting")
         XCTAssertNil(state.lastActionResult)
+    }
+
+    func testConfirmPendingExecutesAndClears() async {
+        let state = OverlayState()
+        let backend = MockBackendClient()
+        state.promptText = "dark mode"
+        await state.submitPrompt(to: backend)
+        XCTAssertNotNil(state.pendingConfirmation)
+
+        await state.confirmPending(backend: backend)
+        XCTAssertNil(state.pendingConfirmation)
+        XCTAssertEqual(state.lastActionResult?.succeeded, true)
     }
 
     func testCancelPendingRefusesAction() async {
         let state = OverlayState()
         let backend = MockBackendClient()
-        state.promptText = "shell"
+        state.promptText = "dark mode"
         await state.submitPrompt(to: backend)
-        if let action = state.suggestedActions.first {
-            await state.select(action: action, backend: backend)
-        }
+        XCTAssertNotNil(state.pendingConfirmation)
 
         await state.cancelPending(backend: backend)
         XCTAssertNil(state.pendingConfirmation)
@@ -76,32 +89,40 @@ final class OverlayStateTests: XCTestCase {
         XCTAssertEqual(state.lastActionResult?.detail, "Cancelled by user")
     }
 
-    func testConfirmPendingExecutes() async {
+    func testEscDismissClearsPendingCardLocally() async {
         let state = OverlayState()
         let backend = MockBackendClient()
-        state.promptText = "shell"
+        state.promptText = "dark mode"
         await state.submitPrompt(to: backend)
-        if let action = state.suggestedActions.first {
-            await state.select(action: action, backend: backend)
-        }
-
-        await state.confirmPending(backend: backend)
-        XCTAssertNil(state.pendingConfirmation)
-        XCTAssertEqual(state.lastActionResult?.succeeded, true)
-    }
-
-    func testEscDismissClearsPendingConfirmation() async {
-        let state = OverlayState()
-        let backend = MockBackendClient()
-        state.promptText = "shell"
-        await state.submitPrompt(to: backend)
-        if let action = state.suggestedActions.first {
-            await state.select(action: action, backend: backend)
-        }
         XCTAssertNotNil(state.pendingConfirmation)
 
         state.dismissToPassive()
         XCTAssertNil(state.pendingConfirmation)
         XCTAssertEqual(state.mode, .passive)
+    }
+
+    func testStatusRefreshRestoresServerSidePending() async {
+        let backend = MockBackendClient()
+        // First state parks a pending action (stored "server-side" in mock).
+        let first = OverlayState()
+        first.promptText = "dark mode"
+        await first.submitPrompt(to: backend)
+
+        // A fresh state (relaunch) picks the pending action back up.
+        let second = OverlayState()
+        await second.refreshStatus(from: backend)
+        XCTAssertNotNil(second.pendingConfirmation)
+        XCTAssertEqual(
+            second.pendingConfirmation?.id, first.pendingConfirmation?.id
+        )
+    }
+
+    func testUnknownCommandIsInformationalOnly() async {
+        let state = OverlayState()
+        state.promptText = "reticulate splines"
+        await state.submitPrompt(to: MockBackendClient())
+        XCTAssertNil(state.pendingConfirmation)
+        XCTAssertNil(state.lastActionResult)
+        XCTAssertFalse(state.lastBackendMessage.isEmpty)
     }
 }

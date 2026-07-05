@@ -34,6 +34,7 @@ final class OverlayState: ObservableObject {
     @Published var suggestedActions: [SuggestedAction] = []
     @Published var pendingConfirmation: SuggestedAction?
     @Published var lastCommand: String = ""
+    @Published var lastBackendMessage: String = ""
     @Published var lastActionResult: ActionResult?
 
     // MARK: - Mode intents
@@ -49,18 +50,33 @@ final class OverlayState: ObservableObject {
 
     // MARK: - Command flow intents
 
-    /// Send the prompt to the backend and surface its validated suggestions.
+    /// Send the prompt to the backend and apply its decision:
+    /// executed result, server-side pending action (confirm card), or
+    /// informational message.
     func submitPrompt(to backend: BackendClient) async {
         let text = promptText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         lastCommand = text
         promptText = ""
         do {
-            suggestedActions = try await backend.sendCommand(text: text)
+            let outcome = try await backend.sendCommand(text: text)
             backendConnected = true
+            lastBackendMessage = outcome.message
+            suggestedActions = outcome.suggestions
+            if let pending = outcome.pendingAction {
+                // The backend parked this server-side; show the confirm
+                // card immediately. Nothing executes until Confirm.
+                pendingConfirmation = pending
+            }
+            if let result = outcome.executedResult {
+                lastActionResult = result
+                // Pick up the authoritative active_layout etc.
+                await refreshStatus(from: backend)
+            }
         } catch {
             if case BackendError.offline = error { backendConnected = false }
             suggestedActions = []
+            lastBackendMessage = ""
             lastActionResult = ActionResult(
                 actionSummary: text,
                 succeeded: false,
@@ -92,6 +108,7 @@ final class OverlayState: ObservableObject {
                 detail: error.localizedDescription
             )
         }
+        await refreshStatus(from: backend)
     }
 
     func cancelPending(backend: BackendClient) async {
@@ -103,6 +120,7 @@ final class OverlayState: ObservableObject {
             succeeded: false,
             detail: "Cancelled by user"
         )
+        await refreshStatus(from: backend)
     }
 
     // MARK: - Status refresh
@@ -118,6 +136,11 @@ final class OverlayState: ObservableObject {
         modelStatus = status.modelStatus
         activeLayout = status.activeLayout
         usage = status.usage
+        // Restore a server-side pending action (e.g. after relaunch) —
+        // but never clobber a card the user is currently looking at.
+        if let pending = status.pendingAction, pendingConfirmation == nil {
+            pendingConfirmation = pending
+        }
     }
 
     private func execute(action: SuggestedAction, backend: BackendClient) async {

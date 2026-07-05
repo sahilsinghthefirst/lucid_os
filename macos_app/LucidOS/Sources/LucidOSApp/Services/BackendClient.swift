@@ -13,6 +13,10 @@ struct BackendStatus: Codable, Equatable {
     var modelStatus: ModelStatus
     var activeLayout: String
     var usage: UsageStatus
+    /// Server-side pending action awaiting confirm/cancel, if any
+    /// (executor sprint). Lets the overlay restore the confirm card even
+    /// after a relaunch.
+    var pendingAction: SuggestedAction? = nil
 }
 
 /// Layout preset summary as reported by the backend layout engine.
@@ -33,8 +37,9 @@ struct ToolSummary: Codable, Equatable, Identifiable {
 }
 
 protocol BackendClient: Sendable {
-    /// Natural-language prompt → validated suggested actions.
-    func sendCommand(text: String) async throws -> [SuggestedAction]
+    /// Natural-language prompt → what the backend decided (executed result,
+    /// server-side pending action, suggestions, or an informational message).
+    func sendCommand(text: String) async throws -> CommandOutcome
     func listLayouts() async throws -> [LayoutSummary]
     func listTools() async throws -> [ToolSummary]
     func getStatus() async throws -> BackendStatus
