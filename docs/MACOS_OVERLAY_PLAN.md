@@ -126,6 +126,11 @@ if the backend was started or stopped since launch.
 - macOS note: `RegisterEventHotKey` combos are process-global but can be
   claimed by another app first; there is no conflict callback, so a failed
   `RegisterEventHotKey` is reported as `localOnlyFallback`.
+- **Mac-verified 2026-07-05:** `GlobalHotkey.register()` returns `true` on real
+  macOS (no permission needed) and re-registers cleanly after `unregister()`;
+  the app registers it at launch. **Still manual:** pressing Option+Space while
+  another app is focused to confirm command mode opens, the prompt focuses, and
+  Esc returns focus to the previous app.
 
 ## Open questions for the first Mac run
 

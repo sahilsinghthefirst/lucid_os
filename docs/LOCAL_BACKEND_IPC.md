@@ -313,3 +313,16 @@ The executor sprint's confirm/cancel flow was verified end-to-end on a Mac:
 **Still manual (no GUI drive):** visually clicking Confirm/Cancel on the card
 and watching `active_layout` update in the passive bar / dashboard. The state
 transitions and the HTTP calls behind the buttons are verified above.
+
+## Local Mac profile verification (2026-07-05, macOS 26.5 arm64)
+
+Profile endpoints + client verified against a live `lucidos serve`:
+
+- `GET /profiles` → 7 profiles; `GET /profiles/research` → full detail;
+  `POST /profile {"id":"research"}` → `active_profile/active_layout=research`,
+  `readability_density=balanced`; unknown id → `404` on both routes.
+- `POST /command "coding mode"` → `apply_profile`, coding/coding/balanced;
+  `"make this readable"` → reading/reading/readable.
+- Swift `HTTPBackendClient.listProfiles/applyProfile/sendCommand` decode every
+  profile DTO (including the `ReadabilityDensity` enum) correctly; the overlay
+  fetches `GET /profiles` at launch.

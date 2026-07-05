@@ -80,8 +80,11 @@ Windows are assigned to regions **by role**, not raw order
 preset declares preferred roles per region (e.g. coding →
 terminal | editor | browser), a first pass claims the best-matching window
 per region, and a second pass fills any empty region with leftover windows in
-discovery order. Deterministic, no LLM. More windows than regions → extras
-left untouched. Fewer windows than regions → partial success. Full rules in
+discovery order. The `focus` preset is special-cased to foreground the
+**frontmost app's window** (`windowsEmphasizingFrontmost`) so "focus mode"
+emphasizes what you're working in, not the leftmost window. Deterministic, no
+LLM. More windows than regions → extras left untouched. Fewer windows than
+regions → partial success. Full rules in
 [VIEWING_PROFILES.md](VIEWING_PROFILES.md).
 
 ## Coordinate handling

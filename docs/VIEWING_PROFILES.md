@@ -85,8 +85,11 @@ When Desktop Control moves windows, LucidOS assigns them to regions by
   - **research**: notes | **browser/PDF (primary)** | ai
   - **debugging**: editor | terminal/logs | browser/docs
   - **ai_workspace**: notes | work app | ai
-  - **reading/focus**: the single region gets the PDF/browser (reading) or
-    the first window (focus)
+  - **reading**: the single region gets the PDF/browser
+  - **focus**: the single region gets the **frontmost app's window** (the app
+    you're actually working in — the non-activating overlay leaves your app
+    frontmost while you type), falling back to the first window if the
+    frontmost app has no eligible window
 - Two-pass, positional, deterministic: pass 1 claims the best-matching window
   for each region's preferred roles; pass 2 fills any empty region with
   leftover windows in discovery order. Fewer windows than regions → partial
@@ -110,3 +113,24 @@ no-confirmation tool that only mutates backend state; real window movement
 still requires Desktop Control ON **and** Accessibility permission
 (docs/SAFETY_MODEL.md, docs/MACOS_ACCESSIBILITY_CONTROL.md). No LLM, no
 shell, no typing/clicking, no app launching.
+
+## Local Mac verification (2026-07-05, macOS 26.5 arm64)
+
+- **Backend:** `pytest backend/tests` → **135 passed**. Live curl:
+  `GET /profiles` (7 profiles), `GET /profiles/research`, `POST /profile
+  {"id":"research"}`, and `POST /command` for "coding mode" and "make this
+  readable" all return the documented `active_profile` / `active_layout` /
+  `readability_density`; unknown profile → 404.
+- **Swift:** clean build; **51 `swift test` pass** (incl. new
+  frontmost-emphasis tests). The real `OverlayState` + `HTTPBackendClient`,
+  driven against the live server, decoded every profile DTO (`ReadabilityDensity`
+  included): "coding mode" → coding/coding/balanced, "make this readable" →
+  reading/readable, `applyProfile("focus")` → focus/focus/focus. The overlay
+  fetches `GET /profiles` at launch.
+- **Focus emphasis fix:** `focus` now foregrounds the frontmost app's window
+  (`WindowLayoutExecutor.windowsEmphasizingFrontmost`), not the leftmost.
+- **Desktop Control OFF:** profile commands update state and report "layout
+  state updated; desktop control off" — no windows move.
+- **Still manual (agent can't grant Accessibility / see the screen):** whether
+  each profile *actually* arranges real windows well (role→region correctness),
+  and the on-screen focus-frontmost result.

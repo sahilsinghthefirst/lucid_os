@@ -5,6 +5,95 @@ an entry here (newest first). Required by AGENTS.md.
 
 ---
 
+## 2026-07-05 — Local Mac global-hotkey + viewing-profiles verification (Claude Code, Opus 4.8)
+
+**Model/tool:** Claude Code, **local Mac** session.
+**Branch:** `claude/global-hotkey-profiles-local-verify-v1` (from
+`claude/global-hotkey-profiles-v1`).
+Scope: local verify + small fix-up only. No LLM/Ollama, no shell, no
+typing/clicking, no BetterDisplay/notes/EMG/gaze/silent-speech.
+
+**Environment:** macOS 26.5 (arm64), Python 3.14, Xcode 26 toolchain for
+`swift test`; single built-in 1440×900 display, no XREAL glasses.
+
+**Commands run**
+
+- `pip install -e ".[dev]"`; `pytest backend/tests`.
+- `lucidos serve …` + curl of `/health`, `/profiles`, `/profiles/research`,
+  `POST /profile`, `POST /command "coding mode"`, `"make this readable"`.
+- `swift build`; `DEVELOPER_DIR=…/Xcode.app/… swift test`.
+- Throwaway probes (run then deleted, not committed): real `GlobalHotkey.register()`
+  on macOS, and the real `OverlayState`+`HTTPBackendClient` profile flow against
+  the live server. Real-app launch in HTTP mode with server-log + window probes.
+
+**Files changed**
+
+- `Services/WindowLayoutExecutor.swift` — **fix/tune:** `focus` preset now
+  foregrounds the **frontmost app's window** via the new pure, nonisolated
+  `windowsEmphasizingFrontmost(_:preset:frontmostApp:)` (was: leftmost window).
+  Matches the Task-5 expectation and VIEWING_PROFILES; other presets unchanged.
+- `Tests/…/DesktopControlTests.swift` — 4 new `FrontmostEmphasisTests`.
+- Docs: `VIEWING_PROFILES.md`, `MACOS_ACCESSIBILITY_CONTROL.md`,
+  `MACOS_OVERLAY_PLAN.md`, `LOCAL_BACKEND_IPC.md`, `macos_app/README.md`, this
+  devlog. No compile fix was needed — the branch built clean on the first try.
+
+**Python test results:** `pytest backend/tests` — **135 passed**. Profile
+endpoints + commands returned the documented payloads; unknown profile → 404.
+
+**Swift build/test results:** clean build (**0 warnings**); **51 `swift test`
+pass** (47 from the branch + 4 new frontmost-emphasis tests).
+
+**Global hotkey result:** `GlobalHotkey.register()` returns **true** on real
+macOS (Carbon `RegisterEventHotKey`, no permission needed) and re-registers
+cleanly after `unregister()`; the app registers it at launch. **Still manual:**
+pressing Option+Space while another app is focused to confirm command mode opens,
+the prompt focuses without stealing activation, and Esc returns focus.
+
+**Profile commands tested (all decoded/drove state correctly):** "coding mode"
+→ coding/coding/balanced; "make this readable" → reading/reading/readable;
+`applyProfile("focus")` → focus/focus/focus; `GET /profiles` → 7 profiles with
+correct `ReadabilityDensity`. The overlay fetches `/profiles` at launch.
+
+**Desktop Control OFF behavior:** profile/layout commands update
+`active_profile`/`active_layout`/`readability_density` and report "layout state
+updated; desktop control off" — **no windows move** (verified via the real
+OverlayState with no controller, and the gate unit tests).
+
+**Desktop Control ON behavior:** gates still hold (from the prior sprint and
+`WindowLayoutExecutorTests`): OFF → `.disabled` (no discovery); ON+untrusted →
+`.permissionMissing`. `AXIsProcessTrusted()` = false for the `swift run` binary,
+so **real window movement was not exercised** (can't grant Accessibility or see
+the screen without a human).
+
+**Which profiles moved windows well / need tuning:** not observable by the agent
+(no permission, no screen). Role→region *logic* is unit-tested
+(`WindowAssignmentTests`, `WindowRoleClassifierTests`): coding/debugging put the
+editor in the primary region and terminal secondary; research/reading put
+browser/PDF primary; `focus` now uses the frontmost app. On-screen correctness
+and any fraction tuning need the human pass.
+
+**Known issues / still manual**
+
+- Global hotkey *firing* + focus-return, and all real window movement / role
+  arrangement, need a human with Accessibility granted at the screen.
+- `focus` frontmost emphasis relies on the non-activating panel keeping the
+  user's app frontmost while they type; verify on-device.
+- `/status` provider fields still stub constants; app font/zoom still future.
+
+**Next recommended task**
+
+On a Mac **with a visible session + Accessibility granted**: press Option+Space
+from Chrome/Terminal/VS Code (confirm command mode + focus + Esc return); then
+turn Desktop Control on, open several windows, and run each profile
+(research/coding/reading/focus/debugging/compact travel) — confirm role→region
+placement (editor primary in coding/debugging, browser/PDF primary in
+research/reading, frontmost app in focus), the overlay never moves, windows stay
+on-screen and clear of the passive bar, and partial success with few windows.
+Tune region fractions / `topSafeMargin` on a real 32:9 XREAL display. Keep
+LLM/shell/notes/BetterDisplay stubbed.
+
+---
+
 ## 2026-07-05 — Global hotkey + viewing/readability profiles sprint (Claude Code, Opus 4.8)
 
 **Model/tool:** Claude Code remote (Linux) session.
