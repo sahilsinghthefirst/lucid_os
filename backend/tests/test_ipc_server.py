@@ -141,24 +141,19 @@ def test_invalid_json_body(server_url):
     assert "JSON" in body["error"]
 
 
-def test_confirm_is_a_stub_that_executes_nothing(server_url):
-    status, body = _post(server_url + "/confirm", {"id": "pending-1"})
-    assert status == 200
-    assert body["ok"] is True
-    assert body["id"] == "pending-1"
-    assert body["executed"] is False
+def test_confirm_unknown_id_is_an_error(server_url):
+    # Executor sprint: /confirm resolves real pending actions; an id that
+    # was never parked (or already resolved) is a clear JSON error.
+    status, body = _post(server_url + "/confirm", {"id": "pending-nope"})
+    assert status == 404
+    assert body["ok"] is False
+    assert "pending-nope" in body["error"]
 
 
-def test_cancel_is_a_stub(server_url):
-    status, body = _post(server_url + "/cancel", {"id": "pending-2"})
-    assert status == 200
-    assert body == {
-        "ok": True,
-        "id": "pending-2",
-        "executed": False,
-        "detail": "[stub] action pending-2 cancelled; "
-        "execution is not implemented in the V1 IPC stub",
-    }
+def test_cancel_unknown_id_is_an_error(server_url):
+    status, body = _post(server_url + "/cancel", {"id": "pending-nope"})
+    assert status == 404
+    assert body["ok"] is False
 
 
 def test_confirm_requires_id(server_url):

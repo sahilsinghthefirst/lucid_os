@@ -24,6 +24,13 @@ from typing import Any
 from lucidos import __version__
 from lucidos.agent_core import SafetyGuard, build_default_registry
 from lucidos.agent_core.command_router import StubCommandRouter
+from lucidos.agent_core.executor import (
+    Executor,
+    PendingAction,
+    PendingActionStore,
+    RuntimeState,
+)
+from lucidos.agent_core.safety_guard import ProposedAction
 from lucidos.layout_engine import list_presets
 
 DEFAULT_HOST = "127.0.0.1"
@@ -42,16 +49,20 @@ ROUTES = (
 )
 
 
-def _status_payload() -> dict[str, Any]:
+def _status_payload(server: "LucidHTTPServer") -> dict[str, Any]:
+    pending = server.pending.current()
     return {
         "active_model": "mock-local",
         "active_provider": "mock",
-        "active_layout": "none",
+        "active_layout": server.state.active_layout,
         "current_machine": socket.gethostname(),
         "gaze_status": "simulated",
         "emg_status": "simulated",
         "silent_input_status": "typed",
         "usage": {"kind": "estimate", "used": 0, "limit": None},
+        "last_command": server.state.last_command,
+        "last_action_result": server.state.last_action_result,
+        "pending_action": pending.to_dict() if pending else None,
     }
 
 
@@ -146,7 +157,7 @@ class _Handler(BaseHTTPRequestHandler):
                 {"ok": True, "service": "lucidos-backend", "version": "dev"},
             )
         elif path == "/status":
-            self._send_json(200, _status_payload())
+            self._send_json(200, _status_payload(self.server))
         elif path == "/layouts":
             self._send_json(200, _layouts_payload())
         elif path == "/tools":
@@ -175,8 +186,35 @@ class _Handler(BaseHTTPRequestHandler):
         if not isinstance(text, str):
             self._send_error_json(400, "Field 'text' (string) is required")
             return
-        response = self.server.router.route(text)
-        self._send_json(200, response.to_dict())
+
+        server = self.server
+        response = server.router.route(text)
+        server.state.last_command = text
+        payload = response.to_dict()
+        payload["executed"] = False
+        payload["result"] = None
+        payload["pending_action"] = None
+
+        if response.actions:
+            # V1 plans carry a single action (router invariant).
+            action = response.actions[0]
+            if response.requires_confirmation:
+                # Park it; NOTHING executes from /command for these.
+                pending = PendingAction.new(
+                    tool=action.tool,
+                    arguments=action.arguments,
+                    side_effects=action.side_effects,
+                )
+                server.pending.put(pending)
+                payload["pending_action"] = pending.to_dict()
+            else:
+                result = server.executor.execute(
+                    ProposedAction(action.tool, action.arguments)
+                )
+                payload["executed"] = result.executed
+                payload["result"] = result.to_dict()
+
+        self._send_json(200, payload)
 
     def _handle_confirm_or_cancel(self, confirmed: bool) -> None:
         body = self._read_json_body()
@@ -186,19 +224,47 @@ class _Handler(BaseHTTPRequestHandler):
         if not isinstance(action_id, str) or not action_id:
             self._send_error_json(400, "Field 'id' (string) is required")
             return
-        # Stub only: acknowledge, execute nothing. Real execution happens in
-        # the macOS executor sprint, and only after the overlay's confirm UI.
-        verb = "confirmed" if confirmed else "cancelled"
-        self._send_json(
-            200,
-            {
+
+        server = self.server
+        pending = server.pending.pop(action_id)
+        if pending is None:
+            self._send_error_json(
+                404, f"No pending action with id {action_id!r}"
+            )
+            return
+
+        if confirmed:
+            result = server.executor.execute(
+                ProposedAction(pending.tool, pending.arguments)
+            )
+            self._send_json(
+                200,
+                {
+                    "ok": result.ok,
+                    "id": action_id,
+                    "executed": result.executed,
+                    "detail": result.detail,
+                    "result": result.to_dict(),
+                },
+            )
+        else:
+            detail = f"Action {action_id} ({pending.tool}) cancelled by user"
+            server.state.last_action_result = {
                 "ok": True,
-                "id": action_id,
                 "executed": False,
-                "detail": f"[stub] action {action_id} {verb}; "
-                "execution is not implemented in the V1 IPC stub",
-            },
-        )
+                "tool": pending.tool,
+                "detail": detail,
+            }
+            self._send_json(
+                200,
+                {
+                    "ok": True,
+                    "id": action_id,
+                    "executed": False,
+                    "detail": detail,
+                    "result": server.state.last_action_result,
+                },
+            )
 
 
 class LucidHTTPServer(ThreadingHTTPServer):
@@ -208,7 +274,11 @@ class LucidHTTPServer(ThreadingHTTPServer):
 
     def __init__(self, host: str, port: int, verbose: bool = False) -> None:
         self.registry = build_default_registry()
-        self.router = StubCommandRouter(self.registry, SafetyGuard(self.registry))
+        guard = SafetyGuard(self.registry)
+        self.router = StubCommandRouter(self.registry, guard)
+        self.state = RuntimeState()
+        self.pending = PendingActionStore()
+        self.executor = Executor(self.registry, guard, self.state)
         self.verbose = verbose
         super().__init__((host, port), _Handler)
 

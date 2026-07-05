@@ -19,7 +19,8 @@ from lucidos.layout_engine import list_presets
 
 HELP_TEXT = (
     "Try: 'research layout', 'coding layout', 'two column layout', "
-    "'three column layout', 'list layouts', 'list tools', or 'help'."
+    "'three column layout', 'dark mode' (requires confirmation), "
+    "'list layouts', 'list tools', or 'help'."
 )
 
 
@@ -117,6 +118,19 @@ class StubCommandRouter:
             if keyword in normalized:
                 return self._plan_layout(command_id, preset)
 
+        # Confirmation-required path (exercises the pending-action flow):
+        # appearance changes go through change_system_setting, which the
+        # executor only stubs in V1 — safe end to end.
+        if "dark mode" in normalized or "light mode" in normalized:
+            value = "dark" if "dark" in normalized else "light"
+            return self._plan_action(
+                command_id,
+                tool="change_system_setting",
+                arguments={"setting": "appearance", "value": value},
+                message=f"Switch system appearance to {value} "
+                "(requires your confirmation).",
+            )
+
         return CommandResponse(
             ok=True,
             command_id=command_id,
@@ -125,26 +139,39 @@ class StubCommandRouter:
         )
 
     def _plan_layout(self, command_id: str, preset: str) -> CommandResponse:
-        action = ProposedAction("set_layout", {"preset": preset})
+        return self._plan_action(
+            command_id,
+            tool="set_layout",
+            arguments={"preset": preset},
+            message=f"Switch to the {preset} layout.",
+        )
+
+    def _plan_action(
+        self,
+        command_id: str,
+        tool: str,
+        arguments: dict[str, Any],
+        message: str,
+    ) -> CommandResponse:
+        action = ProposedAction(tool, arguments)
         decision = self._guard.evaluate(action)
         if not decision.allowed:
-            # Cannot happen for set_layout today, but the router must never
-            # return an action the guard rejected.
+            # The router must never return an action the guard rejected.
             return CommandResponse(
                 ok=False,
                 command_id=command_id,
                 message=f"Blocked by safety guard: {decision.reason}",
             )
-        spec = self._registry.get("set_layout")
-        assert spec is not None  # registered in build_default_registry
+        spec = self._registry.get(tool)
+        assert spec is not None  # guard already rejected unknown tools
         return CommandResponse(
             ok=True,
             command_id=command_id,
-            message=f"Switch to the {preset} layout.",
+            message=message,
             actions=(
                 PlannedAction(
-                    tool="set_layout",
-                    arguments={"preset": preset},
+                    tool=tool,
+                    arguments=arguments,
                     requires_confirmation=decision.requires_confirmation,
                     side_effects=spec.side_effects,
                 ),
