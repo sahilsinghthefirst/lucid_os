@@ -27,10 +27,10 @@ struct AccessibilityPermissionService: AccessibilityChecking {
     func promptForPermission() {
         // kAXTrustedCheckOptionPrompt shows the system dialog and adds the
         // app to the Accessibility list (unchecked) if not present. This is
-        // the ONE place we pass the prompt option.
-        let options: CFDictionary = [
-            kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true
-        ] as CFDictionary
+        // the ONE place we pass the prompt option. On current SDKs the
+        // constant is a CFString, bridged to String for the options dict.
+        let promptKey = kAXTrustedCheckOptionPrompt as String
+        let options = [promptKey: true] as CFDictionary
         _ = AXIsProcessTrustedWithOptions(options)
     }
 
