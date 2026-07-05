@@ -7,10 +7,11 @@ SECURITY (docs/SAFETY_MODEL.md):
 - Binds to 127.0.0.1 by default. Binding to any other interface exposes the
   command API to the network and is NOT the V1 default; `lucidos serve`
   prints a loud warning if you do it anyway.
-- This server never executes anything. It routes text through the stub
-  command router (registry + safety guard) and returns *proposed* actions.
-  /confirm and /cancel are acknowledgment stubs; real execution belongs to
-  the macOS executor in a later sprint.
+- Execution is deliberately limited to **backend in-memory state** (executor
+  sprint). Safe actions run from /command and update RuntimeState only (e.g.
+  active_layout); confirmation-required actions are parked and run only via
+  /confirm; /cancel drops them. The executor re-checks the safety guard and
+  performs no real desktop side effects — no windows move, no settings change.
 - No shell commands, no window control, no LLM/Ollama calls.
 """
 

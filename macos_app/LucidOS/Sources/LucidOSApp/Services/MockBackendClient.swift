@@ -21,9 +21,7 @@ final class MockBackendClient: BackendClient, @unchecked Sendable {
         let lowered = text.lowercased()
 
         if let preset = Self.matchLayout(in: lowered) {
-            lock.lock()
-            activeLayout = preset
-            lock.unlock()
+            lock.withLock { activeLayout = preset }
             return CommandOutcome(
                 message: "Switch to the \(preset) layout.",
                 suggestions: [],
@@ -55,9 +53,7 @@ final class MockBackendClient: BackendClient, @unchecked Sendable {
                     : ["modifies a system setting"],
                 requiresConfirmation: true
             )
-            lock.lock()
-            pendingAction = pending
-            lock.unlock()
+            lock.withLock { pendingAction = pending }
             return CommandOutcome(
                 message: pending.summary + " — requires your confirmation.",
                 suggestions: [],
@@ -89,10 +85,11 @@ final class MockBackendClient: BackendClient, @unchecked Sendable {
     }
 
     func confirmAction(id: String) async throws -> ActionResult {
-        lock.lock()
-        let pending = pendingAction
-        pendingAction = nil
-        lock.unlock()
+        let pending = lock.withLock { () -> SuggestedAction? in
+            let current = pendingAction
+            pendingAction = nil
+            return current
+        }
         guard let pending, pending.id == id else {
             return ActionResult(
                 actionSummary: id,
@@ -108,9 +105,9 @@ final class MockBackendClient: BackendClient, @unchecked Sendable {
     }
 
     func cancelAction(id: String) async throws {
-        lock.lock()
-        if pendingAction?.id == id { pendingAction = nil }
-        lock.unlock()
+        lock.withLock {
+            if pendingAction?.id == id { pendingAction = nil }
+        }
     }
 
     // MARK: - Introspection
@@ -151,10 +148,7 @@ final class MockBackendClient: BackendClient, @unchecked Sendable {
     }
 
     func getStatus() async throws -> BackendStatus {
-        lock.lock()
-        let layout = activeLayout
-        let pending = pendingAction
-        lock.unlock()
+        let (layout, pending) = lock.withLock { (activeLayout, pendingAction) }
         return BackendStatus(
             modelStatus: ModelStatus(
                 providerName: "mock",
