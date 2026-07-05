@@ -5,6 +5,87 @@ an entry here (newest first). Required by AGENTS.md.
 
 ---
 
+## 2026-07-05 — macOS Accessibility layout executor sprint (Claude Code, Opus 4.8)
+
+**Model/tool:** Claude Code remote (Linux) session, branch
+`claude/macos-accessibility-layout-v1` (from `claude/executor-local-verify-v1`).
+
+**What was implemented** (all macOS-app Swift; no backend schema change)
+
+- **Desktop-control services** (`Services/`):
+  - `DesktopControlSettings` — UserDefaults master switch, **defaults OFF**;
+    the sole gate for moving real windows, plus warning text.
+  - `AccessibilityPermissionService` (`AccessibilityChecking`) — passive
+    `AXIsProcessTrusted` check; system prompt path used **only on enable**,
+    never at launch.
+  - `WindowDiscoveryService` (`WindowDiscovering`) — read-only AX enumeration
+    of visible, non-minimized standard windows of regular apps, excluding
+    LucidOS; returns app/title/frame + AX element.
+  - `LayoutRegionMapper` — pure preset → `[CGRect]` geometry (research,
+    coding, two_column_16_9, three_column, ai_workspace, pdf_notes, reading,
+    focus) mirroring the backend presets; two-column fallback.
+  - `WindowLayoutExecutor` (`DesktopController`) — gates on enabled +
+    permission, targets the widest screen, converts Cocoa→Accessibility
+    top-left coords with a 44 pt top safe margin, sets window frames only;
+    partial success when fewer windows than regions. Never launches/closes/
+    minimizes/types/clicks.
+- **Integration:** `CommandOutcome.executedLayoutPreset` (HTTP client
+  extracts the preset from an executed layout action; mock sets it);
+  `OverlayState` gains desktop-control fields + `setDesktopControl(enabled:)`
+  (persists + prompts only on enable) and, after a backend layout execution,
+  calls the controller to move windows (only when enabled+granted; else a
+  state-only "desktop control off" message). `AppDelegate` injects the real
+  `WindowLayoutExecutor`; no prompt at launch.
+- **Dashboard:** new Desktop Control panel — On/Off toggle, Accessibility
+  Granted/Missing/Unknown, target display, last result, warning when on.
+- **Docs:** new `docs/MACOS_ACCESSIBILITY_CONTROL.md`; ARCHITECTURE,
+  MACOS_OVERLAY_PLAN (permissions table), SAFETY_MODEL, macos_app/README
+  updated.
+
+**Tests run**
+
+- `pytest backend/tests` — **110 passed** (backend unchanged this sprint).
+- Swift: **not compiled here** (no toolchain in the Linux container) — new
+  `DesktopControlTests` (settings default/persist, region mapping,
+  executor safety gate incl. disabled⇒zero discovery calls, permission-
+  missing, no-windows, status, prompt-on-request) and
+  `DesktopControlStateTests` (layout command invokes controller with preset,
+  non-layout doesn't, disabled/no-controller ⇒ off message, enable prompts
+  once). `swift build` + `swift test` and actual window movement **require
+  local Mac/Xcode verification**.
+
+**Not done here (needs the local Mac session)**
+
+- The requested pre-code human visual smoke pass and the post-code manual
+  smoke test (open apps, enable Desktop Control, grant Accessibility, run the
+  four layout commands, watch windows move) can't run in the Linux cloud —
+  no GUI/Swift toolchain. Left for the Mac verify run.
+
+**Known issues / to verify on device**
+
+- Cocoa→Accessibility coordinate flip + top safe margin need eyeballing on a
+  single display and on multi-display / XREAL 32:9.
+- Per-app AX quirks (apps that refuse position/size or clamp) → reported as
+  partial, not verified.
+- Bool AX attribute bridging (`kAXMinimizedAttribute`) and the prompt-option
+  key are written for current SDKs but unverified by a compiler here.
+- Push from this environment still blocked (GitHub App write access); branch
+  handed off as a git bundle.
+
+**Next recommended task**
+
+On a Mac: `swift build` + `swift test`, fix any compiler issues, then the
+manual smoke test — open a few apps, enable Desktop Control (grant
+Accessibility when prompted, relaunch if macOS requires), run "make a
+research layout" / "coding layout" / "two column layout" / "three column
+layout", and confirm windows move sanely; verify OFF moves nothing and the
+dark-mode confirm/cancel flow still works. Record which commands moved
+windows and tune `topSafeMargin` / region fractions. Then consider a
+multi-window assignment strategy (which window → which region) beyond
+left-to-right.
+
+---
+
 ## 2026-07-05 — Local Mac executor verification sprint (Claude Code, Opus 4.8)
 
 **Model/tool:** Claude Code, **local Mac** session, branch

@@ -17,12 +17,20 @@ model output (JSON) → parse → tool exists in registry? → safety guard
   → allowed             → execute → report result
 ```
 
-Executor V1 (current state): confirmation-required actions are parked
-server-side as a single pending action and execute **only** via `/confirm`;
-the executor re-runs the safety guard at execution time; its side effects
-are limited to backend in-memory state (`active_layout`) — no real windows
-move, non-layout tools are recorded-not-performed, and shell execution is
-refused even after confirmation.
+Executor (backend): confirmation-required actions are parked server-side as a
+single pending action and execute **only** via `/confirm`; the executor
+re-runs the safety guard at execution time; its side effects are limited to
+backend in-memory state (`active_layout`) — the backend never moves windows,
+non-layout tools are recorded-not-performed, and shell execution is refused
+even after confirmation.
+
+Desktop control (macOS app): real window movement for layout commands runs
+only in the macOS app, behind **two** gates — a master switch that defaults
+**off** (the user must explicitly enable it) and macOS Accessibility
+permission (prompted only on enable, never at launch). It only moves/resizes
+visible windows; it never launches, closes, minimizes, or deletes windows,
+never types, and never clicks. See
+[MACOS_ACCESSIBILITY_CONTROL.md](MACOS_ACCESSIBILITY_CONTROL.md).
 
 ## Tool contract
 

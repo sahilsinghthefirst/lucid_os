@@ -124,10 +124,17 @@ requires a local Mac with Xcode**, not possible in Linux CI. Full design in
   intent methods; confirmation-required actions park in
   `pendingConfirmation` and execute only from an explicit Confirm.
 - **Backend seam** — `BackendClient` protocol
-  (`sendCommand/listLayouts/listTools/getStatus/confirmAction/cancelAction`);
-  this sprint uses `MockBackendClient` with sample data only.
-- *(later sprints)* `HTTPBackendClient`, executor bridge with Accessibility
-  window control, global hotkey with Input Monitoring permission.
+  (`sendCommand/listLayouts/listTools/getStatus/confirmAction/cancelAction`),
+  implemented by `MockBackendClient` (default) and `HTTPBackendClient`.
+- **Desktop control** — real window movement for layout commands via the
+  Accessibility API, behind a `DesktopController` protocol
+  (`WindowLayoutExecutor` + `WindowDiscoveryService` +
+  `LayoutRegionMapper` + `AccessibilityPermissionService`). Gated by a
+  master switch that **defaults off** (`DesktopControlSettings`) and by
+  Accessibility permission; only moves/resizes windows. See
+  [MACOS_ACCESSIBILITY_CONTROL.md](MACOS_ACCESSIBILITY_CONTROL.md).
+- *(later sprints)* global hotkey with Input Monitoring permission; app
+  launching; notes capture.
 
 ## Process boundary (V1 decision)
 

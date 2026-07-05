@@ -36,9 +36,11 @@ LucidOS/                        Swift Package (open in Xcode or `swift build`)
                                 PromptBox, SuggestedActions, ConfirmAction,
                                 InputStatusPanel (dummy gaze/EMG/silent),
                                 UsageStatus
-    Services/                   BackendClient protocol, MockBackendClient
-                                (only data source this sprint),
-                                HotkeyService (Option+Space placeholder),
+    Services/                   BackendClient (Mock + HTTP) + BackendMode,
+                                desktop control (DesktopControlSettings,
+                                AccessibilityPermissionService,
+                                WindowDiscoveryService, LayoutRegionMapper,
+                                WindowLayoutExecutor), HotkeyService,
                                 OverlaySettings (UserDefaults)
     Design/LucidTheme.swift     glassy/dark tokens, ultrawide-readable type
   Tests/LucidOSAppTests/        OverlayStateTests (swift test, Mac only)
@@ -119,3 +121,4 @@ Last verified on macOS 26.5 (arm64), 2026-07-05 — see `docs/DEVLOG.md`.
 | Accessibility window control | not in this sprint (executor stage) |
 | Backend IPC (HTTP client) | ✅ verified on a Mac (2026-07-05): overlay in `LUCIDOS_BACKEND_MODE=http` connects to `lucidos serve` (live `GET /status 200`); every response DTO decodes; offline degrades cleanly. Prompt-submit *rendering* still needs a human eyeball. |
 | Executor confirm flow (pending → confirm/cancel) | ✅ verified on a Mac (2026-07-05): 110 pytest + live curl walk-through; real `OverlayState`+`HTTPBackendClient` drove research-executes-and-updates, dark-mode-parks-with-real-id, confirm/cancel-resolve-and-clear, and pending-card-restore. Clicking the on-screen Confirm/Cancel buttons still needs a human eyeball. |
+| Desktop control (real window movement) | source written (`WindowLayoutExecutor` + discovery/mapper/permission, dashboard toggle, default OFF); **requires local Mac/Xcode verification** — build/test, the enable→Accessibility-prompt flow, and whether layout commands actually move/place windows on a real display. See [docs/MACOS_ACCESSIBILITY_CONTROL.md](../docs/MACOS_ACCESSIBILITY_CONTROL.md). |

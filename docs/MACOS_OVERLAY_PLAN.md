@@ -33,17 +33,19 @@ stays auditable.
   `didChangeScreenParametersNotification` (glasses plug/unplug, ultrawide
   mode toggle).
 
-## Expected permissions (later sprints — none needed for the shell)
+## Permissions
 
-| Permission | Needed for | Sprint |
+| Permission | Needed for | Status |
 | --- | --- | --- |
-| Accessibility (AXUIElement) | moving/resizing/focusing other apps' windows (executor) | executor sprint |
-| Input Monitoring | true global hotkey while other apps are focused | hotkey hardening |
-| Screen Recording (maybe) | reading window titles/screen content for notes capture | notes capture |
-| Automation/AppleEvents (maybe) | per-app scripting fallbacks | executor sprint |
+| Accessibility (AXUIElement) | moving/resizing other apps' windows (desktop control) | **used** — requested only when the user enables Desktop Control ([MACOS_ACCESSIBILITY_CONTROL.md](MACOS_ACCESSIBILITY_CONTROL.md)) |
+| Input Monitoring | true global hotkey while other apps are focused | later (hotkey hardening) |
+| Screen Recording (maybe) | reading window titles/screen content for notes capture | later (notes capture) |
+| Automation/AppleEvents (maybe) | per-app scripting fallbacks | later |
 
 Rule: the overlay app holds all desktop permissions; the Python backend holds
-none (process-boundary safety, docs/ARCHITECTURE.md).
+none (process-boundary safety, docs/ARCHITECTURE.md). Desktop control is
+gated by a master switch that defaults **off**; the Accessibility prompt fires
+only when the user turns it on, never at launch.
 
 ## XREAL 32:9 placement strategy
 
