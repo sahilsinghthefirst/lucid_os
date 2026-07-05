@@ -5,6 +5,86 @@ an entry here (newest first). Required by AGENTS.md.
 
 ---
 
+## 2026-07-05 — Local Mac executor verification sprint (Claude Code, Opus 4.8)
+
+**Model/tool:** Claude Code, **local Mac** session, branch
+`claude/executor-local-verify-v1` (from `claude/executor-v1`).
+Verification/fix-up only — no new features, no Accessibility automation, no LLM.
+
+**Environment:** macOS 26.5 (arm64), Python 3.14, Xcode 26 toolchain for
+`swift test` (XCTest); CLT Swift 6.2 for `swift build`.
+
+**Commands run**
+
+- `pip install -e ".[dev]"`; `pytest backend/tests`.
+- `lucidos serve --host 127.0.0.1 --port 4517 --verbose` + a full `curl`
+  walk-through of the executor flow (research execute, dark-mode park,
+  confirm, cancel, stale/replaced-id 404s).
+- `swift build`; `DEVELOPER_DIR=…/Xcode.app/… swift test`.
+- A throwaway `LiveExecutorIntegrationTests` driving the **real** `OverlayState`
+  + `HTTPBackendClient` against the live server (run, then deleted — not
+  committed), plus a real-app `LUCIDOS_BACKEND_MODE=http` launch with
+  server-log + `CGWindowListCopyWindowInfo` probes.
+
+**Backend tests:** `pytest backend/tests` — **110 passed**.
+
+**Swift build/test:** clean build (**0 warnings** after the fix below);
+**15/15 tests pass** (10 `OverlayStateTests` + 5 `BackendModeTests`).
+
+**Files changed**
+
+- `Services/MockBackendClient.swift` — replaced `NSLock.lock()/unlock()` inside
+  `async` methods with `NSLock.withLock { … }`. The executor branch's mock
+  emitted **10 warnings** ("`lock` unavailable from asynchronous contexts …
+  error in the Swift 6 language mode"); behavior is unchanged, build is back to
+  0 warnings (matching the prior sprints' bar). *Only compile-hygiene, no logic
+  change.*
+- `backend/lucidos/ipc/http_server.py` — corrected a **stale module docstring**
+  that still claimed "this server never executes anything / acknowledgment
+  stubs"; it now describes the executor's state-only execution accurately. (No
+  code change.)
+- Docs: `LOCAL_BACKEND_IPC.md` (executor Mac-verification section),
+  `macos_app/README.md` (executor-flow status row → verified), this devlog.
+
+**Manual / integration results**
+
+- **Backend executor (curl):** research → `executed:true`, `/status`
+  `active_layout=research`; dark mode → parked `pending-…`, unchanged layout;
+  `/confirm` executes-and-clears (change_system_setting recorded, `executed:false`,
+  `ok:true`); re-confirm/stale/unknown ids → `404`; `/cancel` clears without
+  executing; a newer pending replaces the older (old id `404`s).
+- **Real overlay flow (state + HTTP client vs live server):** research executes
+  and `activeLayout` updates; dark mode parks the confirm card with the real
+  pending id + tool + side effects; `confirmPending`/`cancelPending` resolve via
+  `/confirm`/`/cancel` and clear; a fresh state restores a server-side pending
+  card on refresh (relaunch case). All assertions green.
+- **Real app** in HTTP mode connected (`GET /status 200`) and stayed alive;
+  offline path unchanged from the IPC sprint (still degrades cleanly).
+
+**Known issues / still manual**
+
+- No screen capture / GUI driving from the agent: clicking the on-screen
+  Confirm/Cancel buttons and watching the passive bar / dashboard update was
+  **not** eyeballed. Everything behind the buttons (state transitions + HTTP
+  calls) is verified.
+- Execution remains state-only and in-memory (resets on server restart); no
+  real windows move; non-layout tools recorded-not-performed; shell refused.
+- One pending action at a time (single-slot store), by design.
+- `Option+Space` still local-monitor-only; `/status` provider fields still
+  stub constants.
+
+**Next recommended task**
+
+The **Accessibility executor sprint**: implement real `set_layout` window
+placement in the macOS app behind the existing confirm flow, gated by an
+explicit "enable desktop control" setting that defaults **off**, requesting the
+Accessibility (AXUIElement) permission only when first enabled. Keep everything
+else stubbed. On a Mac with a visible session, first do the human eyeball pass:
+`lucidos serve` + `LUCIDOS_BACKEND_MODE=http swift run LucidOSApp`, type "make a
+research layout" and "dark mode", and click Confirm/Cancel.
+
+---
+
 ## 2026-07-05 — Executor sprint v1 (Claude Code, Fable 5)
 
 **Model/tool:** Claude Code remote (Linux) session, branch

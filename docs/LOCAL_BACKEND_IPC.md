@@ -266,3 +266,33 @@ on-screen rendering of the passive/command/dashboard chrome, typing a prompt
 into the box and watching the suggestion render, and the live connected→offline
 flip when opening the dashboard after stopping the server (the logic and the
 HTTP round trip underneath are verified; the pixels are not).
+
+## Local Mac executor verification (2026-07-05, macOS 26.5 arm64)
+
+The executor sprint's confirm/cancel flow was verified end-to-end on a Mac:
+
+- **Backend:** `pytest backend/tests` → **110 passed**. Live `curl` walk-through:
+  - `make a research layout` → `executed: true`, `result.tool = set_layout`;
+    `/status` then reports `active_layout: research`, `last_command`, and the
+    matching `last_action_result`.
+  - `dark mode` → `executed: false`, `pending_action` parked with a
+    `pending-…` id; `/status` shows the pending action, `active_layout`
+    unchanged.
+  - `/confirm` with that id → executes (recorded; `change_system_setting` is a
+    stub, so `executed: false`, `ok: true`) and clears; re-confirming the same
+    id → `404`.
+  - `/cancel` with a fresh pending id → clears without executing; unknown id →
+    `404`. Parking a second confirmation-required command replaces the first,
+    whose id then `404`s (single-slot store).
+- **Real overlay flow (drove `OverlayState` + `HTTPBackendClient` against the
+  live server):** research layout executes and `state.activeLayout` becomes
+  `research`; `dark mode` parks the confirm card carrying the real `pending-…`
+  id, tool `change_system_setting`, and its side effects; `confirmPending`
+  resolves against `/confirm` and clears; `cancelPending` resolves against
+  `/cancel` and clears; a fresh `OverlayState` restores a server-side pending
+  card on `refreshStatus` (relaunch case). All green.
+- **Real app in HTTP mode** connected (live `GET /status 200`) and stayed alive.
+
+**Still manual (no GUI drive):** visually clicking Confirm/Cancel on the card
+and watching `active_layout` update in the passive bar / dashboard. The state
+transitions and the HTTP calls behind the buttons are verified above.
