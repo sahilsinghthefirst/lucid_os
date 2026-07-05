@@ -89,9 +89,26 @@ curl -X POST http://127.0.0.1:4517/command \
 | `GET /status` | provider/model/layout/input status + usage estimate |
 | `GET /layouts` | presets from the layout engine |
 | `GET /tools` | safe tool registry declarations |
+| `GET /profiles` | viewing profiles (id, name, layout preset, density, use case) |
+| `GET /profiles/{id}` | one profile's full detail (404 if unknown) |
 | `POST /command` | text → validated plan; executes safe actions (state-only), parks confirmation-required ones |
+| `POST /profile` | apply a viewing profile by id (state-only; 404 if unknown) |
 | `POST /confirm` | execute the pending action by id and clear it |
 | `POST /cancel` | drop the pending action by id without executing |
+
+`/status` and `/command` responses include `active_profile` and
+`readability_density` (and `/command` also `active_layout`). `POST /profile`
+example:
+
+```json
+// request {"id": "debugging"}
+{"ok": true, "message": "Applied Debugging profile (...)", "executed": true,
+ "active_profile": "debugging", "active_layout": "debugging",
+ "readability_density": "compact",
+ "result": {"ok": true, "executed": true, "tool": "apply_profile", "detail": "..."}}
+```
+
+Profiles are documented in [VIEWING_PROFILES.md](VIEWING_PROFILES.md).
 
 Errors: unknown routes → `404 {"ok": false, "error": ...}`; invalid JSON,
 missing fields, or oversized bodies (>64 KiB) → `400` with the same shape.

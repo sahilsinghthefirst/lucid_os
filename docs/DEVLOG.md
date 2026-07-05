@@ -5,6 +5,95 @@ an entry here (newest first). Required by AGENTS.md.
 
 ---
 
+## 2026-07-05 — Global hotkey + viewing/readability profiles sprint (Claude Code, Opus 4.8)
+
+**Model/tool:** Claude Code remote (Linux) session.
+**Branch:** `claude/global-hotkey-profiles-v1` (from
+`claude/macos-accessibility-local-verify-v1`).
+
+**What was implemented**
+
+- **Global hotkey (Swift):** `GlobalHotkey` (Carbon `RegisterEventHotKey` —
+  native, no event tap / Input Monitoring, no new dependency) for a
+  system-wide Option+Space; `HotkeyService` registers it, keeps the local
+  monitor for Esc + fallback, and reports `HotkeyStatus`
+  (registered/failed/unavailable/localOnlyFallback);
+  `OverlayWindowController.activateForCommand()` opens command mode and makes
+  the non-activating panel key (prompt focus without stealing activation).
+- **Profiles (backend):** `lucidos.profiles` (ViewingProfile +
+  ReadabilitySettings/Density + ProfileRegistry, 7 built-ins); new layout
+  presets `reading`/`focus`/`debugging`/`compact_travel`; `apply_profile`
+  tool; executor RuntimeState gains active_profile + readability_density and
+  an apply_profile branch; router recognizes profile phrases before raw
+  layouts; endpoints `GET /profiles`, `GET /profiles/{id}`, `POST /profile`;
+  `/status` + `/command` include active_profile + readability_density.
+- **Profiles (Swift):** ViewingProfile/ReadabilityDensity/ProfileSummary +
+  ProfileCatalog; BackendClient.listProfiles/applyProfile (HTTP + Mock, both
+  stateful with phrase routing); OverlayState profile fields + apply/load
+  intents; dashboard Viewing Profiles panel + profile/layout/readability +
+  hotkey-status lines.
+- **Deterministic window assignment (Swift):** `WindowRoleClassifier`
+  (browser/code/terminal/notes/pdfReading/ai/other by app name + title),
+  `WindowAssignment` + `ProfileLayoutPlan` (two-pass positional role→region),
+  wired into `WindowLayoutExecutor`; `LayoutRegionMapper` adds
+  debugging/compact_travel.
+- **Docs:** new `docs/VIEWING_PROFILES.md`; ARCHITECTURE, MACOS_OVERLAY_PLAN
+  (hotkey), MACOS_ACCESSIBILITY_CONTROL (role assignment), LOCAL_BACKEND_IPC
+  (endpoints), SAFETY_MODEL (hotkey/profiles), macos_app/README updated.
+
+**Commands run / tests**
+
+- `pytest backend/tests` — **135 passed** (114 prior + 21 new profile tests).
+- Linux smoke test against a live `lucidos serve`: `/profiles` lists 7,
+  `/profiles/{id}` + 404, `POST /profile` applies and `/status` reflects it,
+  profile phrases via `/command` update active_profile/layout/density, raw
+  layouts still route to set_layout.
+- Swift: **not compiled here** (no toolchain in the Linux container) —
+  `swift build` + `DEVELOPER_DIR=…/Xcode.app/… swift test` and the real
+  overlay behaviors **require local Mac/Xcode verification**. New Swift tests:
+  ProfileTests (DTO decode, catalog, role classification, assignment,
+  hotkey status) + DesktopControlState profile-driven cases.
+
+**Global hotkey verification:** code-complete, **needs a Mac** to confirm it
+fires while another app is focused and focuses the prompt without stealing
+activation (agent can't drive the GUI).
+
+**Profile commands tested (backend, Linux):** research/coding/reading/focus/
+ai_workspace/debugging/compact_travel modes + "make this readable" +
+"switch to X profile" all route to `apply_profile` and update state.
+
+**Desktop Control OFF behavior:** profile/layout/readability state updates;
+`applyDesktopControl` returns `.disabled` → "layout state updated; desktop
+control off"; no windows move (unit-tested).
+
+**Desktop Control ON behavior:** on a Mac with permission, a profile command
+would drive `WindowLayoutExecutor` with the profile's layout preset and the
+role-based assignment — **requires local Mac verification** (movement not
+exercised here).
+
+**Known issues / limitations**
+
+- All Swift is unverified by a compiler here; the Carbon hotkey callback +
+  concurrency and the profile picker UI need a Mac build pass.
+- Readability density only shapes LucidOS regions (fewer/wider columns), not
+  app font/zoom (future work).
+- Role assignment approximates "frontmost" for focus/reading as the first
+  discovered window (no frontmost signal used yet).
+- Push from this environment still blocked (GitHub App write access); branch
+  handed off as a git bundle.
+
+**Next recommended task**
+
+On a Mac with Accessibility granted: build/test, then verify (a) global
+Option+Space opens the prompt from Chrome/VS Code/Terminal and returns focus
+on Esc; (b) with Desktop Control ON, "coding mode"/"research mode"/
+"reading mode"/"focus mode" move windows by role into the profile layout;
+(c) the dashboard profile picker + hotkey/readability status. Tune region
+fractions and the role→region map on a real 32:9 display. Then consider
+per-app zoom (readability density → app font) and user-created profiles.
+
+---
+
 ## 2026-07-05 — Local Mac Accessibility layout verification sprint (Claude Code, Opus 4.8)
 
 **Model/tool:** Claude Code, **local Mac** session.

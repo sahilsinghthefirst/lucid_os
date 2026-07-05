@@ -29,8 +29,18 @@ only in the macOS app, behind **two** gates — a master switch that defaults
 **off** (the user must explicitly enable it) and macOS Accessibility
 permission (prompted only on enable, never at launch). It only moves/resizes
 visible windows; it never launches, closes, minimizes, or deletes windows,
-never types, and never clicks. See
+never types, and never clicks. Window→region assignment is deterministic by
+role (no LLM). See
 [MACOS_ACCESSIBILITY_CONTROL.md](MACOS_ACCESSIBILITY_CONTROL.md).
+
+Global hotkey: Option+Space is registered with Carbon `RegisterEventHotKey`,
+which asks macOS to notify the app for that **one** combo only — it is not a
+keystroke monitor / event tap and needs no Input Monitoring permission, so it
+has no keylogging surface.
+
+Profiles: `apply_profile` is a V1-safe, no-confirmation tool that only mutates
+backend state (active profile/layout/readability). It moves no windows on its
+own — real movement still requires Desktop Control ON + Accessibility.
 
 ## Tool contract
 

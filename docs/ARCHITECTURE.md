@@ -63,11 +63,16 @@ user intent → command router → structured action plan → safety validation
   (structured JSON, one repair retry, fail-safe) replaces its internals
   later behind the same interface.
 - **`executor`** — `PendingAction` + single-slot `PendingActionStore`
-  (stale ids fail safe), `RuntimeState` (active_layout / last_command /
-  last_action_result), and an `Executor` that re-checks the safety guard at
-  execution time. V1 side effects are in-memory state only: layout tools
-  update `active_layout`, everything else is recorded-not-performed, shell
-  execution refused.
+  (stale ids fail safe), `RuntimeState` (active_layout / active_profile /
+  readability_density / last_command / last_action_result), and an
+  `Executor` that re-checks the safety guard at execution time. V1 side
+  effects are in-memory state only: layout tools update `active_layout`,
+  `apply_profile` also sets active_profile/readability_density, everything
+  else is recorded-not-performed, shell execution refused.
+- **`profiles`** (`lucidos.profiles`) — `ViewingProfile` +
+  `ReadabilitySettings` + `ProfileRegistry` with the seven built-ins; the
+  product layer that maps a profile to a layout preset + readability density
+  (docs/VIEWING_PROFILES.md).
 
 ### `layout_engine/`
 - `Rect` in normalized coordinates (0.0–1.0) so presets are
@@ -131,10 +136,18 @@ requires a local Mac with Xcode**, not possible in Linux CI. Full design in
   (`WindowLayoutExecutor` + `WindowDiscoveryService` +
   `LayoutRegionMapper` + `AccessibilityPermissionService`). Gated by a
   master switch that **defaults off** (`DesktopControlSettings`) and by
-  Accessibility permission; only moves/resizes windows. See
+  Accessibility permission; only moves/resizes windows. Window→region
+  assignment is deterministic by role (`WindowRoleClassifier` +
+  `WindowAssignment` + `ProfileLayoutPlan`), no LLM. See
   [MACOS_ACCESSIBILITY_CONTROL.md](MACOS_ACCESSIBILITY_CONTROL.md).
-- *(later sprints)* global hotkey with Input Monitoring permission; app
-  launching; notes capture.
+- **Global hotkey** — Option+Space via Carbon `RegisterEventHotKey`
+  (`GlobalHotkey` + `HotkeyService`), reported as `HotkeyStatus`; opens
+  command mode from any app without stealing activation. No event tap / Input
+  Monitoring.
+- **Profiles** — `ProfileCatalog` mirrors the backend profiles; the dashboard
+  picks them and `OverlayState` applies them (driving desktop control when
+  on). See [VIEWING_PROFILES.md](VIEWING_PROFILES.md).
+- *(later sprints)* app launching; notes capture; app-level font/zoom.
 
 ## Process boundary (V1 decision)
 

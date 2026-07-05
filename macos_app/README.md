@@ -40,8 +40,9 @@ LucidOS/                        Swift Package (open in Xcode or `swift build`)
                                 desktop control (DesktopControlSettings,
                                 AccessibilityPermissionService,
                                 WindowDiscoveryService, LayoutRegionMapper,
-                                WindowLayoutExecutor), HotkeyService,
-                                OverlaySettings (UserDefaults)
+                                WindowRoleClassifier, WindowAssignment,
+                                WindowLayoutExecutor), GlobalHotkey +
+                                HotkeyService, OverlaySettings (UserDefaults)
     Design/LucidTheme.swift     glassy/dark tokens, ultrawide-readable type
   Tests/LucidOSAppTests/        OverlayStateTests (swift test, Mac only)
 ```
@@ -77,7 +78,12 @@ swift test             # OverlayStateTests
 swift run LucidOSApp   # overlay appears on the widest screen
 ```
 
-- Option+Space → command mode (local monitor only for now); Esc → passive.
+- Option+Space → command mode (now a **global** Carbon hotkey — works from
+  any app; local monitor kept for Esc + fallback); Esc → passive.
+- **Viewing profiles:** type "research mode" / "coding mode" / "reading
+  mode" / "focus mode" / "ai workspace" / "debugging mode" / "compact
+  travel" / "make this readable", or use the dashboard picker. See
+  [docs/VIEWING_PROFILES.md](../docs/VIEWING_PROFILES.md).
 - **Backend modes:** Mock (default) or HTTP to the local Python server.
   Start the backend from the repo root (after `pip install -e ".[dev]"`):
   `lucidos serve --host 127.0.0.1 --port 4517`. Then launch the overlay in
@@ -122,3 +128,6 @@ Last verified on macOS 26.5 (arm64), 2026-07-05 — see `docs/DEVLOG.md`.
 | Backend IPC (HTTP client) | ✅ verified on a Mac (2026-07-05): overlay in `LUCIDOS_BACKEND_MODE=http` connects to `lucidos serve` (live `GET /status 200`); every response DTO decodes; offline degrades cleanly. Prompt-submit *rendering* still needs a human eyeball. |
 | Executor confirm flow (pending → confirm/cancel) | ✅ verified on a Mac (2026-07-05): 110 pytest + live curl walk-through; real `OverlayState`+`HTTPBackendClient` drove research-executes-and-updates, dark-mode-parks-with-real-id, confirm/cancel-resolve-and-clear, and pending-card-restore. Clicking the on-screen Confirm/Cancel buttons still needs a human eyeball. |
 | Desktop control (real window movement) | ⚙️ partially verified on a Mac (2026-07-05): clean build (after a `kAXTrustedCheckOptionPrompt` fix) + **33/33 tests**; real `AXIsProcessTrusted()`, coordinate math, and **both safety gates** (OFF → no discovery; ON+untrusted → `permissionMissing`) verified without crashing; no Accessibility prompt at launch. ⚠️ **Actual window movement still needs a human** to grant Accessibility and watch windows move (agent can't grant permission or see the screen). See [docs/MACOS_ACCESSIBILITY_CONTROL.md](../docs/MACOS_ACCESSIBILITY_CONTROL.md). |
+| Global hotkey (Option+Space from any app) | source written (`GlobalHotkey` Carbon `RegisterEventHotKey`, `HotkeyStatus`); **requires local Mac/Xcode verification** — that it fires while another app is focused, focuses the prompt without stealing activation, and reports status. |
+| Viewing / readability profiles | backend verified on Linux (135 pytest + live smoke: /profiles, /profile, phrase routing); Swift models/role-assignment/dashboard **require local Mac/Xcode verification**. |
+| Deterministic window-role assignment | pure logic unit-tested; real placement (which window lands where) **requires local Mac/Xcode verification**. |

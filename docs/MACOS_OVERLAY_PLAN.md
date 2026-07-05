@@ -108,11 +108,24 @@ if the backend was started or stopped since launch.
 
 ## Hotkeys
 
-- V1 target: **Option+Space** → OPEN_COMMAND, **Esc** → CANCEL/dismiss —
-  mirroring the backend's normalized input events.
-- Scaffold ships a local `NSEvent` monitor (works while the overlay is key).
-  A true global hotkey needs Carbon `RegisterEventHotKey` or a global
-  monitor + Input Monitoring permission — deferred.
+- **Option+Space** → open command mode + focus the prompt; **Esc** → dismiss.
+- **Global** hotkey via Carbon `RegisterEventHotKey` (`GlobalHotkey`): works
+  while any app is focused. Chosen over a `CGEventTap`/Input-Monitoring
+  approach on purpose — `RegisterEventHotKey` asks the OS to notify us for
+  one specific combo only (no keystroke-monitoring surface, no Input
+  Monitoring permission, no new dependency).
+- A **local** `NSEvent` monitor remains for Esc and as an Option+Space
+  fallback while the overlay is key.
+- Opening from the hotkey makes the non-activating panel key so the prompt
+  gets focus **without** activating LucidOS as frontmost — on dismiss,
+  keyboard focus returns to the previous app.
+- Status is surfaced in the dashboard as `HotkeyStatus`
+  (`registered` / `failed` / `unavailable` / `localOnlyFallback`); if global
+  registration fails or conflicts, the overlay falls back to local-only and
+  says so.
+- macOS note: `RegisterEventHotKey` combos are process-global but can be
+  claimed by another app first; there is no conflict callback, so a failed
+  `RegisterEventHotKey` is reported as `localOnlyFallback`.
 
 ## Open questions for the first Mac run
 

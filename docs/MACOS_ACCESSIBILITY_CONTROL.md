@@ -75,9 +75,14 @@ gate for actual window movement.
 mirror `backend/lucidos/layout_engine/presets.py`. Unknown presets fall back
 to a two-column split.
 
-Windows are placed left→right, one per region, up to the number of regions.
-More windows than regions → extras are left untouched. Fewer windows than
-regions → partial success (open more windows to fill the layout).
+Windows are assigned to regions **by role**, not raw order
+(`WindowRoleClassifier` + `WindowAssignment` + `ProfileLayoutPlan`): each
+preset declares preferred roles per region (e.g. coding →
+terminal | editor | browser), a first pass claims the best-matching window
+per region, and a second pass fills any empty region with leftover windows in
+discovery order. Deterministic, no LLM. More windows than regions → extras
+left untouched. Fewer windows than regions → partial success. Full rules in
+[VIEWING_PROFILES.md](VIEWING_PROFILES.md).
 
 ## Coordinate handling
 
