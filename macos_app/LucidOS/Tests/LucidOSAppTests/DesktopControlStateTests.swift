@@ -82,6 +82,47 @@ final class DesktopControlStateTests: XCTestCase {
         XCTAssertTrue(state.lastDesktopControlResult.contains("off"))
     }
 
+    func testProfileCommandDrivesLayoutExecutorWithProfilePreset() async {
+        let state = OverlayState()
+        let controller = SpyDesktopController()
+        state.desktopController = controller
+
+        // "coding mode" applies the coding profile → coding layout preset.
+        state.promptText = "coding mode"
+        await state.submitPrompt(to: MockBackendClient())
+
+        XCTAssertEqual(state.activeProfile, "coding")
+        XCTAssertEqual(controller.appliedPresets, ["coding"])
+        XCTAssertEqual(state.readabilityDensity, .balanced)
+    }
+
+    func testApplyProfileIntentInvokesController() async {
+        let state = OverlayState()
+        let controller = SpyDesktopController()
+        state.desktopController = controller
+
+        await state.applyProfile(id: "reading", backend: MockBackendClient())
+
+        XCTAssertEqual(state.activeProfile, "reading")
+        XCTAssertEqual(controller.appliedPresets, ["reading"])
+        XCTAssertEqual(state.readabilityDensity, .readable)
+    }
+
+    func testDesktopControlOffProfileUpdatesStateButNoMovement() async {
+        let state = OverlayState()
+        let controller = SpyDesktopController()
+        controller.result = .disabled   // desktop control off
+        state.desktopController = controller
+
+        await state.applyProfile(id: "focus", backend: MockBackendClient())
+
+        // State updated…
+        XCTAssertEqual(state.activeProfile, "focus")
+        // …controller was asked, but reported disabled (no windows moved).
+        XCTAssertEqual(controller.appliedPresets, ["focus"])
+        XCTAssertTrue(state.lastDesktopControlResult.contains("off"))
+    }
+
     func testEnablingDesktopControlPromptsOnce() {
         let state = OverlayState()
         let controller = SpyDesktopController()
