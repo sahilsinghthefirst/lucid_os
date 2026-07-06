@@ -58,7 +58,10 @@ def _serve(host: str, port: int, verbose: bool) -> int:
     print("Routes:")
     for route in ROUTES:
         print(f"  {route}")
-    print("Ctrl+C to stop.")
+    # Flush so the startup banner (bind address + router status + routes) is
+    # visible immediately even when stdout is redirected to a log/pipe;
+    # serve_forever() otherwise blocks before Python flushes the buffer.
+    print("Ctrl+C to stop.", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
