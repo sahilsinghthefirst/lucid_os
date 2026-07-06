@@ -24,7 +24,7 @@ from typing import Any
 
 from lucidos import __version__
 from lucidos.agent_core import SafetyGuard, build_default_registry
-from lucidos.agent_core.command_router import StubCommandRouter
+from lucidos.agent_core.router_factory import build_router
 from lucidos.agent_core.executor import (
     Executor,
     PendingAction,
@@ -70,6 +70,7 @@ def _status_payload(server: "LucidHTTPServer") -> dict[str, Any]:
         "last_command": server.state.last_command,
         "last_action_result": server.state.last_action_result,
         "pending_action": pending.to_dict() if pending else None,
+        "router": server.router_status.to_dict(server.provider),
     }
 
 
@@ -330,22 +331,42 @@ class LucidHTTPServer(ThreadingHTTPServer):
 
     daemon_threads = True
 
-    def __init__(self, host: str, port: int, verbose: bool = False) -> None:
+    def __init__(
+        self,
+        host: str,
+        port: int,
+        verbose: bool = False,
+        env: dict[str, str] | None = None,
+    ) -> None:
         self.registry = build_default_registry()
         guard = SafetyGuard(self.registry)
         self.profiles = build_default_profiles()
-        self.router = StubCommandRouter(self.registry, guard, self.profiles)
         self.state = RuntimeState()
         self.pending = PendingActionStore()
         self.executor = Executor(
             self.registry, guard, self.state, self.profiles
         )
+        # Router: stub by default; LLM only when fully configured via env
+        # (LUCIDOS_ROUTER_MODE etc. — see agent_core/router_factory.py).
+        built = build_router(
+            self.registry, guard, self.profiles, self.state, env=env
+        )
+        self.router = built.router
+        self.router_status = built.status
+        self.provider = built.provider
         self.verbose = verbose
         super().__init__((host, port), _Handler)
 
 
 def create_server(
-    host: str = DEFAULT_HOST, port: int = DEFAULT_PORT, verbose: bool = False
+    host: str = DEFAULT_HOST,
+    port: int = DEFAULT_PORT,
+    verbose: bool = False,
+    env: dict[str, str] | None = None,
 ) -> LucidHTTPServer:
-    """Create (but don't start) the IPC server. Defaults to localhost-only."""
-    return LucidHTTPServer(host, port, verbose=verbose)
+    """Create (but don't start) the IPC server. Defaults to localhost-only.
+
+    `env` overrides process environment for router selection (tests pass
+    explicit dicts so unit tests never depend on the real environment).
+    """
+    return LucidHTTPServer(host, port, verbose=verbose, env=env)

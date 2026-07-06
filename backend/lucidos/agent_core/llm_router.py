@@ -70,26 +70,37 @@ class LLMCommandRouter:
             },
         )
 
-        parsed = self._complete_json(context)
+        parsed, failure = self._complete_json(context)
         if parsed is None:
-            return self._error(
-                command_id,
-                "The model did not return valid JSON, so nothing was "
-                "planned or executed. Try rephrasing, or switch to the "
-                "stub router.",
-            )
+            return self._error(command_id, failure or "Router error.")
         return self._validate(command_id, parsed)
 
     # MARK: model call + JSON handling
 
-    def _complete_json(self, context: str) -> dict[str, Any] | None:
-        """Ask the model for JSON; one repair retry on invalid output."""
+    _PROVIDER_ERROR = (
+        "The model provider is unavailable or not configured, so nothing "
+        "was planned or executed. Check the provider (e.g. is Ollama "
+        "running?) or switch back to the stub router."
+    )
+    _INVALID_JSON_ERROR = (
+        "The model did not return valid JSON (even after one repair "
+        "attempt), so nothing was planned or executed. Try rephrasing, or "
+        "switch to the stub router."
+    )
+
+    def _complete_json(
+        self, context: str
+    ) -> tuple[dict[str, Any] | None, str | None]:
+        """Ask the model for JSON; one repair retry on invalid output.
+
+        Returns (parsed, None) on success, (None, safe_error) on failure.
+        """
         first = self._safe_complete(context)
         if first is None:
-            return None
+            return None, self._PROVIDER_ERROR
         parsed = _parse_json_object(first)
         if parsed is not None:
-            return parsed
+            return parsed, None
 
         repair_context = (
             f"{context}\n\nYOUR PREVIOUS (INVALID) REPLY:\n{first}\n\n"
@@ -97,8 +108,11 @@ class LLMCommandRouter:
         )
         second = self._safe_complete(repair_context)
         if second is None:
-            return None
-        return _parse_json_object(second)
+            return None, self._PROVIDER_ERROR
+        parsed = _parse_json_object(second)
+        if parsed is None:
+            return None, self._INVALID_JSON_ERROR
+        return parsed, None
 
     def _safe_complete(self, prompt: str) -> str | None:
         try:

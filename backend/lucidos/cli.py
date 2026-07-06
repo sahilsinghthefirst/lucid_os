@@ -49,6 +49,12 @@ def _serve(host: str, port: int, verbose: bool) -> int:
     server = create_server(host, port, verbose=verbose)
     bound_host, bound_port = server.server_address[0], server.server_address[1]
     print(f"lucidos-backend serving on http://{bound_host}:{bound_port}")
+    status = server.router_status
+    print(
+        f"Router: {status.mode}"
+        + (f" · {status.provider} · {status.model}" if status.provider else "")
+        + f" ({status.detail})"
+    )
     print("Routes:")
     for route in ROUTES:
         print(f"  {route}")
