@@ -183,7 +183,8 @@ final class HTTPBackendClient: BackendClient {
             ),
             pendingAction: pendingAction,
             activeProfile: dto.active_profile,
-            readabilityDensity: dto.readability_density
+            readabilityDensity: dto.readability_density,
+            routerDescription: dto.router?.description
         )
     }
 
@@ -336,6 +337,25 @@ private struct StatusResponseDTO: Decodable {
     // Profiles sprint (optional):
     var active_profile: String?
     var readability_density: ReadabilityDensity?
+    // LLM router sprint (optional):
+    var router: RouterStatusDTO?
+}
+
+struct RouterStatusDTO: Decodable, Equatable {
+    var mode: String                 // "stub" | "llm"
+    var provider: String?
+    var model: String?
+    var availability: String         // available/offline/unknown/n/a
+    var detail: String?
+
+    /// One dashboard-friendly line, e.g. "llm · ollama · llama3 (offline)".
+    var description: String {
+        if mode == "stub" || provider == nil {
+            return "stub"
+        }
+        let parts = [mode, provider, model].compactMap { $0 }
+        return parts.joined(separator: " · ") + " (\(availability))"
+    }
 }
 
 private struct ConfirmResponseDTO: Decodable {

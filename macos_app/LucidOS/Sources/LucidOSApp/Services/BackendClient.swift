@@ -20,6 +20,9 @@ struct BackendStatus: Codable, Equatable {
     /// Active viewing profile / readability density (profiles sprint).
     var activeProfile: String? = nil
     var readabilityDensity: ReadabilityDensity? = nil
+    /// One-line router/provider description ("stub" or
+    /// "llm · ollama · <model> (available)") — LLM router sprint.
+    var routerDescription: String? = nil
 }
 
 /// Layout preset summary as reported by the backend layout engine.

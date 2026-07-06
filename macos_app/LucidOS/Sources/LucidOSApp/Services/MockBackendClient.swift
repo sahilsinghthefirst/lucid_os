@@ -212,7 +212,8 @@ final class MockBackendClient: BackendClient, @unchecked Sendable {
             ),
             pendingAction: pending,
             activeProfile: profile,
-            readabilityDensity: density
+            readabilityDensity: density,
+            routerDescription: "mock (no LLM)"
         )
     }
 

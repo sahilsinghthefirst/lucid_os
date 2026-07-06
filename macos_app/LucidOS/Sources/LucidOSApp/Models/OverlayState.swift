@@ -24,6 +24,8 @@ final class OverlayState: ObservableObject {
     @Published var activeProfile: String = "none"
     @Published var readabilityDensity: ReadabilityDensity = .balanced
     @Published var availableProfiles: [ProfileSummary] = ProfileCatalog.builtIn
+    /// Backend command router: "stub" or "llm · <provider> · <model> (…)".
+    @Published var routerDescription: String = "stub"
     @Published var currentMachine: String = ProcessInfo.processInfo.hostName
     @Published var currentDisplayDescription: String = "unknown display"
     @Published var usage: UsageStatus = .empty
@@ -201,6 +203,7 @@ final class OverlayState: ObservableObject {
         if let density = status.readabilityDensity {
             readabilityDensity = density
         }
+        if let router = status.routerDescription { routerDescription = router }
         // Restore a server-side pending action (e.g. after relaunch) —
         // but never clobber a card the user is currently looking at.
         if let pending = status.pendingAction, pendingConfirmation == nil {

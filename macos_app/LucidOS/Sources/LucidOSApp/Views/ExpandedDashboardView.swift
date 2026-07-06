@@ -37,6 +37,7 @@ struct ExpandedDashboardView: View {
                          secondary: true,
                          color: state.hotkeyStatus.isGlobal
                             ? LucidTheme.ok : LucidTheme.warn)
+                    line("router: \(state.routerDescription)", secondary: true)
                 }
                 UsageStatusView(usage: state.usage)
                 section("Workspace") {
