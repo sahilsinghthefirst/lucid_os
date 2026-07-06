@@ -91,10 +91,19 @@ curl -X POST http://127.0.0.1:4517/command \
 | `GET /tools` | safe tool registry declarations |
 | `GET /profiles` | viewing profiles (id, name, layout preset, density, use case) |
 | `GET /profiles/{id}` | one profile's full detail (404 if unknown) |
-| `POST /command` | text → validated plan; executes safe actions (state-only), parks confirmation-required ones |
+| `GET /notes/config` | notes config (root, default note, configured, auto_append) |
+| `POST /command` | text → validated plan; executes safe actions (state-only), parks confirmation-required ones; `selection` attaches note content for notes commands |
 | `POST /profile` | apply a viewing profile by id (state-only; 404 if unknown) |
+| `POST /notes/config` | set `default_note` / `auto_append` (validated) |
+| `POST /notes/preview` | render a note entry from `{selection, note?, source_*}` — **never writes** |
 | `POST /confirm` | execute the pending action by id and clear it |
 | `POST /cancel` | drop the pending action by id without executing |
+
+`/command` accepts optional `selection` (+ `source_app`/`source_title`/
+`source_url`) for notes commands; the server injects `selection` as the note
+content, parks the write for confirmation, and returns a no-write `preview`.
+`/status` includes a `notes` block. Full flow in
+[NOTES_CAPTURE_V0.md](NOTES_CAPTURE_V0.md).
 
 `/status` and `/command` responses include `active_profile` and
 `readability_density` (and `/command` also `active_layout`). `POST /profile`

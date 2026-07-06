@@ -106,6 +106,16 @@ prints the same at startup.
   the master switch ON + Accessibility, regardless of router mode.
 - Swift never calls an LLM; only the Python backend talks to providers.
 
+## Notes tools
+
+The allowlist includes the notes-write tools (docs/NOTES_CAPTURE_V0.md). The
+system prompt adds a notes rule: the model may name a notes tool and at most a
+note filename, but must **not** invent filesystem paths, must **not** put the
+captured text in `content` (LucidOS injects the trusted clipboard selection
+itself), and must **not** claim a note was saved. Notes writes still require
+confirmation and stay inside the configured notes root regardless of what the
+model proposes.
+
 ## Known limitations (V0)
 
 - Single-action plans (`MAX_ACTIONS = 1`), matching the executor loop.

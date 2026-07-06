@@ -106,6 +106,12 @@ if the backend was started or stopped since launch.
 - The dashboard's Model panel shows the backend's router
   (`router: stub` or `llm · ollama · <model> (available|offline)`) from
   `/status.router` — the Swift app itself never calls an LLM.
+- **Notes capture:** for a notes command ("add this to notes"), the overlay
+  reads the clipboard (only then), sends it as `selection`, shows the confirm
+  card with a note preview, and writes on Confirm. Empty clipboard → a clear
+  message, no write. Dashboard has a Notes panel (root/default/configured/
+  last result). `ClipboardService` reads text only — no Cmd+C simulation.
+  See [NOTES_CAPTURE_V0.md](NOTES_CAPTURE_V0.md).
 - No LLM calls, no Ollama calls, and no desktop control from the Swift app —
   those live behind the backend (and its executor, in a later sprint).
 

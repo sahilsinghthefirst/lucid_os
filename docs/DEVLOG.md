@@ -5,6 +5,93 @@ an entry here (newest first). Required by AGENTS.md.
 
 ---
 
+## 2026-07-06 — Obsidian / Markdown notes capture V0 (Claude Code, Opus 4.8)
+
+**Model/tool:** Claude Code remote (Linux) session.
+**Branch:** `claude/notes-capture-v0` (from
+`claude/llm-router-local-verify-v1`).
+
+**What was implemented**
+
+- **Backend `lucidos.notes`:** `NotesConfig` (env: LUCIDOS_NOTES_ROOT /
+  LUCIDOS_DEFAULT_NOTE / LUCIDOS_NOTES_AUTO_APPEND / LUCIDOS_NOTES_VAULT;
+  labelled temp dev-notes fallback when unset); `summarizer` (deterministic
+  fallback summary + key points, labelled, no LLM); `NotesService` with
+  `safe_path` (only `.md`, traversal/absolute-escape blocked, no root
+  escape), a rich Markdown formatter (heading, timestamp, source, command,
+  summary, key points, collapsed original excerpt, tags), `preview` (never
+  writes) and `append` (append-only, create-if-missing, never overwrite/
+  delete → relative path + bytes/chars).
+- **Tools:** `capture_note` now requires confirmation; new
+  `capture_clipboard_to_note` / `append_markdown_note` /
+  `create_markdown_note` / `summarize_text_to_note` (v1-safe,
+  NOTES_WORKSPACE, all confirmation-gated).
+- **Executor/router/IPC:** executor writes via NotesService;
+  `RuntimeState.last_note_result`; stub router notes phrases (before
+  profiles/layouts); `/command` injects the trusted `selection` as note
+  content (never the model), parks the write for confirmation (auto-append
+  opt-in), and returns a no-write `preview`; new `GET/POST /notes/config`,
+  `POST /notes/preview`; `/status` gains a `notes` block; LLM prompt gains a
+  notes rule (no invented paths, no content, no false claims).
+- **Swift overlay:** `NotesModels` (NotePreview/NotesStatus/NoteWriteResult
+  + `NotesCommandDetector`), `ClipboardService` (read-only, no Cmd+C
+  simulation), `sendCommand(text:note:)` with a `NoteSource`; OverlayState
+  reads the clipboard only for notes commands (clear message on empty
+  clipboard, no network call), shows the preview on the confirm card, clears
+  it on confirm/cancel/dismiss; dashboard Notes panel; AppDelegate injects
+  the clipboard reader.
+- **Docs:** new `docs/NOTES_CAPTURE_V0.md`; ARCHITECTURE, SAFETY_MODEL,
+  LOCAL_BACKEND_IPC, LLM_ROUTER_V0, MACOS_OVERLAY_PLAN, macos_app/README.
+
+**Commands run / test results**
+
+- `pytest backend/tests` — **200 passed** (165 prior + 35 new notes tests
+  in `test_notes_capture.py`).
+- Linux live smoke (notes root `/tmp/lucidos-notes-smoke`): `/notes/config`
+  correct; empty selection → safe error, nothing written; with selection →
+  parked pending + preview, file not yet written; confirm → `Created
+  Research.md`, file exists with clean Markdown; cancel → not written;
+  `/notes/preview` traversal (`../escape`) → 400; `/status.notes` reflects
+  `last_note_result`. Auto-append env → direct write.
+- Swift: **not compiled here** (no toolchain) — `swift build` +
+  `DEVELOPER_DIR=…/Xcode.app/… swift test` **require local Mac/Xcode
+  verification**. New `NotesTests` (DTO decode, detector, clipboard-backed
+  parking, empty-clipboard message, non-notes never reads clipboard, cancel
+  clears preview, status pickup).
+
+**Notes root used in manual test:** `/tmp/lucidos-notes-smoke` (Linux
+backend smoke). The macOS overlay clipboard round-trip needs the Mac pass.
+
+**Note commands tested (backend):** "add this to notes", "save this excerpt",
+"add clipboard to notes", "summarize this into notes", "create a note from
+this", "add this to research notes" (→ append, not the research profile).
+
+**Confirm/cancel behavior:** confirm writes the note and clears the pending
+slot (second confirm → 404); cancel writes nothing. Empty clipboard/selection
+returns a safe error with no write. Path traversal and non-.md rejected.
+
+**Known issues**
+
+- Clipboard-only (selected-text/simulated-copy deferred); source title/URL
+  are placeholders (no scraping); deterministic summary only; one parked
+  write at a time.
+- macOS clipboard read + confirm-card preview + Notes panel are unverified
+  by a compiler here.
+- Push from this environment still blocked (GitHub App write access); branch
+  handed off as a git bundle.
+
+**Next recommended task**
+
+On a Mac: `swift build` + `swift test`; then
+`LUCIDOS_NOTES_ROOT=/tmp/lucidos-notes LUCIDOS_DEFAULT_NOTE=Research.md
+lucidos serve` + the overlay in HTTP mode. Copy text, type "add this to
+notes", confirm the preview card, and verify `Research.md` gets clean
+Markdown; test cancel (no write), empty clipboard (clear message), and that
+layout/profile commands still work. Then consider safe selected-text capture
+(simulated Cmd+C with clipboard save/restore) and LLM-backed summarization.
+
+---
+
 ## 2026-07-06 — Local Mac LLM router verification sprint (Claude Code, Opus 4.8)
 
 **Model/tool:** Claude Code, **local Mac** session.

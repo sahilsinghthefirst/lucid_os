@@ -77,6 +77,12 @@ user intent → command router → structured action plan → safety validation
   `ReadabilitySettings` + `ProfileRegistry` with the seven built-ins; the
   product layer that maps a profile to a layout preset + readability density
   (docs/VIEWING_PROFILES.md).
+- **`notes`** (`lucidos.notes`) — `NotesConfig` (env-driven root/default),
+  `NotesService` (safe `.md`-only, traversal-blocked, append-only writes +
+  no-write preview), a rich Markdown formatter, and a deterministic fallback
+  summarizer. The executor handles the notes-write tools; content is the
+  trusted clipboard selection, injected server-side, never the model
+  (docs/NOTES_CAPTURE_V0.md).
 
 ### `layout_engine/`
 - `Rect` in normalized coordinates (0.0–1.0) so presets are

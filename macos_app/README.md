@@ -90,6 +90,12 @@ swift run LucidOSApp   # overlay appears on the widest screen
   router. The dashboard's Model panel shows which is active
   ([docs/LLM_ROUTER_V0.md](../docs/LLM_ROUTER_V0.md)). The Swift app never
   calls LLMs directly.
+- **Notes capture:** copy some text, then type "add this to notes" / "save
+  this excerpt" / "summarize this into notes". The overlay reads the
+  clipboard, shows a confirm card with a note preview, and writes on Confirm.
+  Point it at your vault with `LUCIDOS_NOTES_ROOT` (+ `LUCIDOS_DEFAULT_NOTE`)
+  on `lucidos serve`; otherwise notes go to a labelled temp dev folder. See
+  [docs/NOTES_CAPTURE_V0.md](../docs/NOTES_CAPTURE_V0.md).
 - **Backend modes:** Mock (default) or HTTP to the local Python server.
   Start the backend from the repo root (after `pip install -e ".[dev]"`):
   `lucidos serve --host 127.0.0.1 --port 4517`. Then launch the overlay in
@@ -139,3 +145,4 @@ Last verified on macOS 26.5 (arm64), 2026-07-05 — see `docs/DEVLOG.md`.
 | Viewing / readability profiles | backend verified on Linux (135 pytest + live smoke: /profiles, /profile, phrase routing); Swift models/role-assignment/dashboard **require local Mac/Xcode verification**. |
 | Deterministic window-role assignment | pure logic unit-tested; real placement (which window lands where) **requires local Mac/Xcode verification**. |
 | LLM router status (dashboard) | ✅ verified on a Mac (2026-07-06): 165 pytest + 56 swift tests; real `HTTPBackendClient` decodes `/status.router` → dashboard shows `router: stub` and (Ollama offline) `router: llm · ollama · <model> (offline)`; offline provider → safe error, nothing executed. Live adversarial safety run passed (rm -rf blocked, unknown tools rejected, shell/system-setting parked for confirm). ⚠️ **Live run through a real Ollama model skipped — Ollama not installed.** See [docs/LLM_ROUTER_V0.md](../docs/LLM_ROUTER_V0.md). |
+| Notes capture (clipboard → Markdown) | backend verified on Linux (200 pytest + live smoke: parked pending + preview, confirm writes, cancel/empty/traversal safe); Swift clipboard flow + Notes panel + preview card **require local Mac/Xcode verification**. |

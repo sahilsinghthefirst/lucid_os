@@ -42,6 +42,14 @@ Profiles: `apply_profile` is a V1-safe, no-confirmation tool that only mutates
 backend state (active profile/layout/readability). It moves no windows on its
 own — real movement still requires Desktop Control ON + Accessibility.
 
+Notes capture (V0): note content is the **trusted clipboard selection**,
+injected server-side — never fabricated by the model. Writes require
+confirmation by default (auto-append is an explicit opt-in), are constrained
+to the configured notes root (`.md` only, path traversal blocked,
+append-only, never delete), and read the clipboard only for notes commands
+(no Cmd+C simulation, no clipboard mutation, no keystrokes). See
+[NOTES_CAPTURE_V0.md](NOTES_CAPTURE_V0.md).
+
 LLM router (V0, opt-in): the model only *plans* from the registry allowlist.
 Unknown tools and guard-blocked actions are rejected at plan time; the
 executor guard-checks again at execution time; `requires_confirmation` is
