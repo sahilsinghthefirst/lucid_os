@@ -55,6 +55,8 @@ struct ExpandedDashboardView: View {
 
             profilesPanel
 
+            notesPanel
+
             desktopControlPanel
 
             section("Last command") {
@@ -114,6 +116,42 @@ struct ExpandedDashboardView: View {
                     .buttonStyle(.plain)
                     .help(profile.useCase)
                 }
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.05))
+        )
+    }
+
+    // MARK: - Notes panel
+
+    private var notesPanel: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Notes")
+                .font(LucidTheme.statusFont)
+                .foregroundStyle(LucidTheme.textSecondary)
+
+            line(state.notesStatus.configured ? "configured" : "using default dev folder",
+                 secondary: false,
+                 color: state.notesStatus.configured ? LucidTheme.ok : LucidTheme.warn)
+            line("root: \(state.notesStatus.notesRoot)", secondary: true)
+            line("default note: \(state.notesStatus.defaultNote)", secondary: true)
+            if state.notesStatus.autoAppend {
+                line("auto-append: on", secondary: true, color: LucidTheme.warn)
+            }
+            if let result = state.notesStatus.lastNoteResult {
+                line("last: \(result.created ? "created" : "appended") "
+                     + "\(result.relativePath)", secondary: true,
+                     color: LucidTheme.ok)
+            }
+            if !state.notesStatus.configured {
+                Text("Set LUCIDOS_NOTES_ROOT to write into your own vault; "
+                     + "otherwise notes go to a temporary dev folder.")
+                    .font(LucidTheme.statusFont)
+                    .foregroundStyle(LucidTheme.warn)
+                    .lineLimit(3)
             }
         }
         .padding(10)

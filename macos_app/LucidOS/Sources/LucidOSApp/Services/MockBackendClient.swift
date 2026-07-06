@@ -19,10 +19,41 @@ final class MockBackendClient: BackendClient, @unchecked Sendable {
 
     // MARK: - Commands
 
-    func sendCommand(text: String) async throws -> CommandOutcome {
+    func sendCommand(text: String, note: NoteSource?) async throws -> CommandOutcome {
         let lowered = text.lowercased()
 
-        // Profiles first (mirror the backend router): "research mode" applies
+        // Notes first (mirror the backend router).
+        if NotesCommandDetector.looksLikeNotesCommand(lowered) {
+            guard let note, !note.selection.isEmpty else {
+                return CommandOutcome(
+                    message: "Nothing to capture: copy some text first, then "
+                        + "try again.",
+                    suggestions: [], pendingAction: nil, executedResult: nil
+                )
+            }
+            let preview = NotePreview(
+                note: "LucidOS.md", relativePath: "LucidOS.md",
+                summary: String(note.selection.prefix(80)),
+                keyPoints: [], charCount: note.selection.count
+            )
+            let pending = SuggestedAction(
+                id: "mock-note-\(UUID().uuidString.prefix(8))",
+                toolName: "capture_clipboard_to_note",
+                summary: "Capture selection to LucidOS.md (mock)",
+                argumentsDescription: "note: LucidOS.md",
+                sideEffects: ["writes Markdown inside the configured notes folder only"],
+                requiresConfirmation: true
+            )
+            lock.withLock { pendingAction = pending }
+            return CommandOutcome(
+                message: "Capture the current selection to your notes "
+                    + "(requires your confirmation).",
+                suggestions: [], pendingAction: pending, executedResult: nil,
+                notePreview: preview
+            )
+        }
+
+        // Profiles next (mirror the backend router): "research mode" applies
         // the profile, not just the raw "research" layout.
         if let profileID = Self.matchProfile(in: lowered) {
             return applyProfileInternal(id: profileID)
@@ -67,19 +98,6 @@ final class MockBackendClient: BackendClient, @unchecked Sendable {
                 suggestions: [],
                 pendingAction: pending,
                 executedResult: nil
-            )
-        }
-
-        if lowered.contains("note") {
-            return CommandOutcome(
-                message: "Captured a note to your vault.",
-                suggestions: [],
-                pendingAction: nil,
-                executedResult: ActionResult(
-                    actionSummary: "capture_note",
-                    succeeded: true,
-                    detail: "[mock] note recorded, nothing written"
-                )
             )
         }
 
@@ -213,7 +231,12 @@ final class MockBackendClient: BackendClient, @unchecked Sendable {
             pendingAction: pending,
             activeProfile: profile,
             readabilityDensity: density,
-            routerDescription: "mock (no LLM)"
+            routerDescription: "mock (no LLM)",
+            notes: NotesStatus(
+                notesRoot: "(mock — no writes)", defaultNote: "LucidOS.md",
+                configured: false, notesEnabled: true, autoAppend: false,
+                isDefaultRoot: true, lastNoteResult: nil
+            )
         )
     }
 

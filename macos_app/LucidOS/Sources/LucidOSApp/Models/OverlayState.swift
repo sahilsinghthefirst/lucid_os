@@ -26,6 +26,14 @@ final class OverlayState: ObservableObject {
     @Published var availableProfiles: [ProfileSummary] = ProfileCatalog.builtIn
     /// Backend command router: "stub" or "llm · <provider> · <model> (…)".
     @Published var routerDescription: String = "stub"
+    /// Notes configuration/status from the backend.
+    @Published var notesStatus: NotesStatus = .unknown
+    /// No-write preview for a parked notes-write action (shown on the card).
+    @Published var notePreview: NotePreview?
+
+    /// Clipboard reader for notes capture; injected on a Mac (AppDelegate).
+    /// Nil → notes commands report that capture is unavailable.
+    var clipboard: ClipboardReading?
     @Published var currentMachine: String = ProcessInfo.processInfo.hostName
     @Published var currentDisplayDescription: String = "unknown display"
     @Published var usage: UsageStatus = .empty
@@ -61,6 +69,7 @@ final class OverlayState: ObservableObject {
     func dismissToPassive() {
         mode = .passive
         pendingConfirmation = nil
+        notePreview = nil
     }
 
     func cycleMode() { mode = mode.next }
@@ -75,11 +84,35 @@ final class OverlayState: ObservableObject {
         guard !text.isEmpty else { return }
         lastCommand = text
         promptText = ""
+        notePreview = nil
+
+        // Notes commands: attach the clipboard selection (only for notes
+        // commands, so other commands never ship clipboard text). Empty
+        // clipboard → a clear message, no network call.
+        var note: NoteSource? = nil
+        if NotesCommandDetector.looksLikeNotesCommand(text) {
+            guard let clipboard else {
+                lastBackendMessage = "Notes capture needs the clipboard, which "
+                    + "isn't available here."
+                return
+            }
+            guard let selection = clipboard.readText() else {
+                lastBackendMessage = "Clipboard is empty or not text — copy "
+                    + "something first, then try again."
+                suggestedActions = []
+                return
+            }
+            note = NoteSource(
+                selection: selection, sourceApp: clipboard.frontmostAppName()
+            )
+        }
+
         do {
-            let outcome = try await backend.sendCommand(text: text)
+            let outcome = try await backend.sendCommand(text: text, note: note)
             backendConnected = true
             lastBackendMessage = outcome.message
             suggestedActions = outcome.suggestions
+            notePreview = outcome.notePreview
             if let pending = outcome.pendingAction {
                 // The backend parked this server-side; show the confirm
                 // card immediately. Nothing executes until Confirm.
@@ -125,6 +158,7 @@ final class OverlayState: ObservableObject {
     func confirmPending(backend: BackendClient) async {
         guard let action = pendingConfirmation else { return }
         pendingConfirmation = nil
+        notePreview = nil
         do {
             lastActionResult = try await backend.confirmAction(id: action.id)
         } catch {
@@ -140,6 +174,7 @@ final class OverlayState: ObservableObject {
     func cancelPending(backend: BackendClient) async {
         guard let action = pendingConfirmation else { return }
         pendingConfirmation = nil
+        notePreview = nil
         try? await backend.cancelAction(id: action.id)
         lastActionResult = ActionResult(
             actionSummary: action.summary,
@@ -204,6 +239,7 @@ final class OverlayState: ObservableObject {
             readabilityDensity = density
         }
         if let router = status.routerDescription { routerDescription = router }
+        if let notes = status.notes { notesStatus = notes }
         // Restore a server-side pending action (e.g. after relaunch) —
         // but never clobber a card the user is currently looking at.
         if let pending = status.pendingAction, pendingConfirmation == nil {

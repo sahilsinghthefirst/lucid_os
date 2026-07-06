@@ -29,6 +29,16 @@ struct ConfirmActionView: View {
                     row(label: "Pending id", value: action.id)
                 }
 
+                // Notes preview (when the pending action is a note write).
+                if let preview = state.notePreview {
+                    Divider().overlay(LucidTheme.panelStroke)
+                    Group {
+                        row(label: "Note", value: preview.note)
+                        row(label: "Path", value: preview.relativePath)
+                        row(label: "Summary", value: preview.summary)
+                    }
+                }
+
                 HStack(spacing: 10) {
                     Button {
                         Task { await state.confirmPending(backend: backend) }

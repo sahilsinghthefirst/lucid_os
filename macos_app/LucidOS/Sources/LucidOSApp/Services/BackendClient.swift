@@ -23,6 +23,8 @@ struct BackendStatus: Codable, Equatable {
     /// One-line router/provider description ("stub" or
     /// "llm · ollama · <model> (available)") — LLM router sprint.
     var routerDescription: String? = nil
+    /// Notes configuration/status (notes sprint).
+    var notes: NotesStatus? = nil
 }
 
 /// Layout preset summary as reported by the backend layout engine.
@@ -42,10 +44,18 @@ struct ToolSummary: Codable, Equatable, Identifiable {
     var sideEffects: [String]
 }
 
+/// Optional note source attached to a command (clipboard capture).
+struct NoteSource: Sendable, Equatable {
+    var selection: String
+    var sourceApp: String?
+}
+
 protocol BackendClient: Sendable {
     /// Natural-language prompt → what the backend decided (executed result,
     /// server-side pending action, suggestions, or an informational message).
-    func sendCommand(text: String) async throws -> CommandOutcome
+    /// `note` carries the clipboard selection for notes commands (nil
+    /// otherwise — non-notes commands never ship clipboard text).
+    func sendCommand(text: String, note: NoteSource?) async throws -> CommandOutcome
     func listLayouts() async throws -> [LayoutSummary]
     func listTools() async throws -> [ToolSummary]
     /// Available viewing profiles (profiles sprint).
@@ -57,4 +67,11 @@ protocol BackendClient: Sendable {
     /// confirmation-required actions; direct execution for safe ones).
     func confirmAction(id: String) async throws -> ActionResult
     func cancelAction(id: String) async throws
+}
+
+extension BackendClient {
+    /// Convenience for callers that never capture notes.
+    func sendCommand(text: String) async throws -> CommandOutcome {
+        try await sendCommand(text: text, note: nil)
+    }
 }

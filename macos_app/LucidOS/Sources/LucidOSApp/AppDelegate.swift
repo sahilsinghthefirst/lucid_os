@@ -43,6 +43,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         state.refreshDesktopControlStatus()
 
+        // Clipboard reader for notes capture (read-only; no Cmd+C simulation).
+        state.clipboard = ClipboardService()
+
         state.backendLabel = backendMode.label
         Task {
             await state.refreshStatus(from: backend)

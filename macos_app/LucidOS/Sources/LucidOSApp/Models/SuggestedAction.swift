@@ -44,4 +44,6 @@ struct CommandOutcome: Equatable {
     /// Active profile / readability density after this command, when known.
     var activeProfile: String? = nil
     var readabilityDensity: ReadabilityDensity? = nil
+    /// No-write preview for a parked notes-write action (notes sprint).
+    var notePreview: NotePreview? = nil
 }

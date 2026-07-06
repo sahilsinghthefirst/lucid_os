@@ -39,9 +39,14 @@ final class HTTPBackendClient: BackendClient {
 
     // MARK: - BackendClient
 
-    func sendCommand(text: String) async throws -> CommandOutcome {
+    func sendCommand(text: String, note: NoteSource?) async throws -> CommandOutcome {
+        var body: [String: String] = ["text": text]
+        if let note {
+            body["selection"] = note.selection
+            if let app = note.sourceApp { body["source_app"] = app }
+        }
         let response: CommandResponseDTO = try await post(
-            path: "/command", body: ["text": text]
+            path: "/command", body: body
         )
 
         // Server-side pending action: carry the REAL pending id — /confirm
@@ -101,7 +106,8 @@ final class HTTPBackendClient: BackendClient {
             executedResult: executedResult,
             executedLayoutPreset: executedLayoutPreset,
             activeProfile: response.active_profile,
-            readabilityDensity: response.readability_density
+            readabilityDensity: response.readability_density,
+            notePreview: response.preview
         )
     }
 
@@ -184,7 +190,8 @@ final class HTTPBackendClient: BackendClient {
             pendingAction: pendingAction,
             activeProfile: dto.active_profile,
             readabilityDensity: dto.readability_density,
-            routerDescription: dto.router?.description
+            routerDescription: dto.router?.description,
+            notes: dto.notes
         )
     }
 
@@ -270,6 +277,8 @@ private struct CommandResponseDTO: Decodable {
     var active_layout: String?
     var active_profile: String?
     var readability_density: ReadabilityDensity?
+    // Notes sprint (optional):
+    var preview: NotePreview?
 }
 
 private struct ProfilesResponseDTO: Decodable {
@@ -339,6 +348,8 @@ private struct StatusResponseDTO: Decodable {
     var readability_density: ReadabilityDensity?
     // LLM router sprint (optional):
     var router: RouterStatusDTO?
+    // Notes sprint (optional):
+    var notes: NotesStatus?
 }
 
 struct RouterStatusDTO: Decodable, Equatable {
