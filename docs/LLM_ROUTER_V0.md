@@ -116,3 +116,33 @@ prints the same at startup.
 - Quality depends on the local model; small models may need the repair
   retry often. The stub router remains the deterministic fallback.
 - No conversation memory — each command is routed independently.
+
+## Local Mac verification (2026-07-06, macOS 26.5 arm64)
+
+- **Backend:** `pytest backend/tests` → **165 passed** (incl. 30
+  `test_llm_router.py` with a scripted `FakeProvider`). Clean build; **56
+  `swift test` pass** (incl. `RouterStatusTests`).
+- **Stub mode (default):** `/status.router` = `{mode: stub, availability:
+  n/a}`; "research mode" / "make this readable" route to `apply_profile`
+  exactly as before — unchanged.
+- **Fail-safe config:** `LUCIDOS_ROUTER_MODE=llm` with no `LUCIDOS_OLLAMA_MODEL`
+  → falls back to the stub, reason in `detail`. `llm` + `ollama` + a model with
+  **Ollama offline** → `/status.router` = `{mode: llm, provider: ollama, model:
+  <m>, availability: offline}`, and `POST /command` returns a **safe error with
+  0 actions, nothing executed**.
+- **Swift dashboard string** (decoded by the real `HTTPBackendClient` against
+  the live server): stub → `router: stub`; llm-offline → `router: llm · ollama ·
+  <model> (offline)`.
+- **Safety (live adversarial run on the real `LLMCommandRouter` +
+  `FakeProvider`):** "rm -rf" → guard-**blocked**; `delete_files` / `send_email`
+  / `purchase` / `format_disk` → **unknown-tool rejected**; a generic shell
+  command and `change_system_setting` → **parked for confirmation** (not run;
+  shell execution stays disabled downstream). No unsafe command executes.
+- **CLI:** `lucidos serve` now flushes its startup banner, so `Router: llm ·
+  ollama · <model> (…)` is visible immediately even when stdout is redirected.
+
+**Skipped / still manual:** **Ollama is not installed on this machine**, so a
+live end-to-end run of the ten flexible phrasings through a *real* model (and
+its JSON reliability) was **not** performed — needs a Mac with Ollama + a pulled
+model. Real window movement in Desktop-Control-ON mode still needs a human with
+Accessibility granted (unchanged from prior sprints).

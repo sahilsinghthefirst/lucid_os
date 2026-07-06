@@ -50,6 +50,14 @@ invalid JSON gets one repair retry then a safe error — nothing ambiguous ever
 executes. Stub router is the default and the fallback for any
 misconfiguration ([LLM_ROUTER_V0.md](LLM_ROUTER_V0.md)).
 
+**Mac-verified 2026-07-06** (live adversarial run on the real `LLMCommandRouter`
+with scripted model output): `rm -rf` → guard-blocked; `delete_files` /
+`send_email` / `purchase` / unknown tools → rejected with nothing executed; a
+shell command and `change_system_setting` → parked for confirmation (not run;
+shell execution stays disabled downstream); provider offline → safe error, 0
+actions. No unsafe request executed. Details in
+[LLM_ROUTER_V0.md](LLM_ROUTER_V0.md).
+
 ## Tool contract
 
 Every tool in the registry **must** declare:

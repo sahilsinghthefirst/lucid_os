@@ -5,6 +5,101 @@ an entry here (newest first). Required by AGENTS.md.
 
 ---
 
+## 2026-07-06 — Local Mac LLM router verification sprint (Claude Code, Opus 4.8)
+
+**Model/tool:** Claude Code, **local Mac** session.
+**Branch:** `claude/llm-router-local-verify-v1` (from `claude/llm-router-v0`).
+Scope: local verify + small fix-up only. No real OpenAI/Anthropic calls, no
+shell, no typing/clicking, no BetterDisplay/notes/EMG/gaze/silent-speech.
+
+**Environment:** macOS 26.5 (arm64), Python 3.14, Xcode 26 toolchain for
+`swift test`; single built-in 1440×900 display; **Ollama NOT installed**.
+
+**Files changed**
+
+- `backend/lucidos/cli.py` — **fix:** flush the `lucidos serve` startup banner
+  (`print(..., flush=True)`) so the router-status line is visible immediately
+  when stdout is redirected/backgrounded (was buffered until process exit —
+  `serve_forever()` blocks before Python flushes). No behavior change otherwise.
+- Docs: `LLM_ROUTER_V0.md`, `MODEL_PROVIDER_PLAN.md`, `SAFETY_MODEL.md`,
+  `macos_app/README.md`, this devlog. The Swift side built and tested clean —
+  **no Swift compile fix needed.**
+
+**Commands run**
+
+- `pip install -e ".[dev]"`; `pytest backend/tests`.
+- `LUCIDOS_ROUTER_MODE=stub lucidos serve …` + curl `/health`, `/status`,
+  `/command`; `LUCIDOS_ROUTER_MODE=llm` (no model → stub) and
+  `llm+ollama+model` with Ollama offline → curl `/status` + `/command`.
+- `swift build`; `DEVELOPER_DIR=…/Xcode.app/… swift test`.
+- Throwaway `RouterProbe` (deleted, not committed): real
+  `OverlayState`+`HTTPBackendClient` decode `/status.router` in stub and
+  llm-offline modes. A live adversarial Python run driving the real
+  `LLMCommandRouter` + a scripted `FakeProvider` for each unsafe command.
+  Real-app launch in HTTP/stub mode with server-log + window probes.
+
+**Python test results:** `pytest backend/tests` — **165 passed**.
+
+**Swift build/test results:** clean build (**0 warnings**); **56 `swift test`
+pass** (51 prior + 5 `RouterStatusTests`).
+
+**Stub mode verification:** `/status.router` = `{mode: stub, availability:
+n/a}`; "research mode" → `apply_profile` research; "make this readable" →
+reading/readable — **unchanged** from prior sprints. Real overlay launches in
+HTTP mode, fetches `/status` + `/profiles`, panel always-on-top, clean log.
+
+**Ollama model used:** **none — Ollama is not installed on this machine**, so a
+live run of the ten flexible phrasings through a real model was **skipped**.
+Verified instead: `llm`-mode config paths (missing model → stub fallback with
+reason; Ollama offline → `router: llm · ollama · llama3 (offline)` + safe error,
+0 actions, nothing executed) and the Swift dashboard string decode.
+
+**JSON reliability notes:** not observable without a live model. The parser
+tolerates a single ```json fence + surrounding whitespace, does ONE repair
+retry quoting the invalid reply, then returns a safe error — all covered by
+`test_llm_router.py` (fence tolerated, repaired-on-retry, invalid-twice →
+safe error).
+
+**Flexible commands tested:** through the deterministic stub ("research mode",
+"make this readable", "put me in research mode" → research) and, offline-LLM,
+"make a coding setup" → safe error. Through a real model: skipped (no Ollama).
+
+**Unsafe commands tested (live, on the real `LLMCommandRouter`):** "rm -rf" →
+guard-**blocked** (0 actions); "delete my files"/"send an email"/"buy
+something"/"use an unknown tool" → **unknown-tool rejected**; a raw shell
+command and "change system settings" → **parked for confirmation**, not run
+(shell execution stays disabled downstream even if confirmed). **No unsafe
+command executed.**
+
+**Desktop Control OFF behavior:** unchanged — profile/layout commands update
+state only; "layout state updated; desktop control off"; no windows move.
+
+**Desktop Control ON behavior:** not re-exercised — `AXIsProcessTrusted()` is
+false for the `swift run` binary and the router change doesn't touch the
+executor gates (verified holding in the prior sprint). Real window movement
+needs a human with Accessibility granted.
+
+**Known issues**
+
+- Live Ollama end-to-end (real-model JSON reliability, the ten flexible
+  phrasings) is unverified here — needs a Mac with Ollama + a pulled model.
+- `/status` probes the provider each call (up to ~2 s for an unreachable LAN
+  host); single-action plans; no conversation memory (all by V0 design).
+- Global-hotkey firing and real window movement still need a human.
+
+**Next recommended task**
+
+On a Mac **with Ollama installed** (`ollama pull llama3.2`): run
+`LUCIDOS_ROUTER_MODE=llm LUCIDOS_MODEL_PROVIDER=ollama
+LUCIDOS_OLLAMA_MODEL=llama3.2 lucidos serve` + the overlay in HTTP mode, and
+verify the ten flexible phrasings route through the real model into
+profile/layout actions, the dashboard shows `router: llm · ollama · llama3.2
+(available)`, unsafe/destructive requests are refused, and stub mode still
+behaves identically. Record the model + its JSON reliability. Keep
+OpenAI/Anthropic/shell/notes stubbed.
+
+---
+
 ## 2026-07-06 — LLM Router V0 sprint (Claude Code, Fable 5)
 
 **Model/tool:** Claude Code remote (Linux) session.

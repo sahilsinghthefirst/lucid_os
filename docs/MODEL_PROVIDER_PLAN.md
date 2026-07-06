@@ -94,3 +94,26 @@ Rules (from AGENTS.md — **implemented in Router V0**, see
   rough token counts, last-error state.
 - Cost estimation for cloud providers is a later-sprint feature (needs price
   tables kept in config, not code).
+
+## Ollama setup & status notes (LLM Router V0)
+
+To use the LLM router with local Ollama:
+
+```bash
+# 1. Install Ollama (https://ollama.com) and pull a small model, e.g.:
+ollama pull llama3.2            # or any installed model — check `ollama list`
+# 2. Run the backend in LLM mode (model name is required, never hardcoded):
+LUCIDOS_ROUTER_MODE=llm LUCIDOS_MODEL_PROVIDER=ollama \
+  LUCIDOS_OLLAMA_MODEL=llama3.2 lucidos serve --host 127.0.0.1 --port 4517
+# LAN Ollama: add LUCIDOS_OLLAMA_BASE_URL=http://<host>:11434
+```
+
+`/status.router.availability` performs a live provider probe:
+`available` (Ollama reachable), `offline` (unreachable — commands return a safe
+error, nothing executes), `unknown` (probe error), or `n/a` (stub mode). The
+overlay dashboard shows `router: llm · ollama · <model> (<availability>)`.
+
+**Verification note (2026-07-06):** stub mode, the missing-model→stub fallback,
+and the Ollama-offline→safe-error paths are Mac-verified. A **live run through a
+real Ollama model was skipped — Ollama is not installed on the test machine**;
+it needs a Mac with Ollama + a pulled model (see docs/LLM_ROUTER_V0.md).
