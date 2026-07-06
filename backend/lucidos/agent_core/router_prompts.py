@@ -31,7 +31,11 @@ STRICT RULES:
 6. Do NOT claim any action was performed. The executor performs and reports
    actions; your message should describe the intent (e.g. "Switching to the
    Research profile.").
-7. If the request cannot be satisfied with the available tools, return an
+7. For notes tools: never invent filesystem paths or write outside the notes
+   folder. At most provide a note filename (e.g. "Research.md") in "note".
+   Do NOT put the captured text in "content" — LucidOS injects the user's
+   clipboard/selection itself. Never claim a note was saved.
+8. If the request cannot be satisfied with the available tools, return an
    empty actions list and explain briefly in "message".
 
 OUTPUT FORMAT (exactly):

@@ -18,6 +18,7 @@ SECURITY (docs/SAFETY_MODEL.md):
 from __future__ import annotations
 
 import json
+import os
 import socket
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
@@ -33,7 +34,20 @@ from lucidos.agent_core.executor import (
 )
 from lucidos.agent_core.safety_guard import ProposedAction
 from lucidos.layout_engine import list_presets
+from lucidos.notes import NoteRequest, NotesConfig, NotesService
 from lucidos.profiles import build_default_profiles
+
+#: Notes-write tools whose content is injected server-side from the trusted
+#: selection/clipboard (never from the model).
+_NOTES_WRITE_TOOLS = frozenset(
+    {
+        "capture_note",
+        "capture_clipboard_to_note",
+        "append_markdown_note",
+        "create_markdown_note",
+        "summarize_text_to_note",
+    }
+)
 
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 4517
@@ -47,8 +61,11 @@ ROUTES = (
     "GET /tools",
     "GET /profiles",
     "GET /profiles/{id}",
+    "GET /notes/config",
     "POST /command",
     "POST /profile",
+    "POST /notes/config",
+    "POST /notes/preview",
     "POST /confirm",
     "POST /cancel",
 )
@@ -71,6 +88,10 @@ def _status_payload(server: "LucidHTTPServer") -> dict[str, Any]:
         "last_action_result": server.state.last_action_result,
         "pending_action": pending.to_dict() if pending else None,
         "router": server.router_status.to_dict(server.provider),
+        "notes": {
+            **server.notes.config.to_dict(),
+            "last_note_result": server.state.last_note_result,
+        },
     }
 
 
@@ -178,6 +199,8 @@ class _Handler(BaseHTTPRequestHandler):
             self._send_json(200, _profiles_payload(self.server))
         elif path.startswith("/profiles/"):
             self._handle_get_profile(path[len("/profiles/"):])
+        elif path == "/notes/config":
+            self._send_json(200, {"notes": self.server.notes.config.to_dict()})
         else:
             self._send_error_json(404, f"Unknown route: GET {path}")
 
@@ -187,6 +210,10 @@ class _Handler(BaseHTTPRequestHandler):
             self._handle_command()
         elif path == "/profile":
             self._handle_profile()
+        elif path == "/notes/config":
+            self._handle_notes_config()
+        elif path == "/notes/preview":
+            self._handle_notes_preview()
         elif path == "/confirm":
             self._handle_confirm_or_cancel(confirmed=True)
         elif path == "/cancel":
@@ -219,33 +246,82 @@ class _Handler(BaseHTTPRequestHandler):
         payload["executed"] = False
         payload["result"] = None
         payload["pending_action"] = None
+        payload["preview"] = None
 
         if response.actions:
             # V1 plans carry a single action (router invariant).
             action = response.actions[0]
-            if response.requires_confirmation:
-                # Park it; NOTHING executes from /command for these.
+            arguments = dict(action.arguments)
+
+            if action.tool in _NOTES_WRITE_TOOLS:
+                # The note CONTENT is the trusted selection/clipboard sent by
+                # the overlay — never invented by the model. Empty → safe
+                # error, nothing parked.
+                selection = body.get("selection")
+                if not isinstance(selection, str) or not selection.strip():
+                    payload["ok"] = False
+                    payload["requires_confirmation"] = False
+                    payload["message"] = (
+                        "Nothing to capture: copy some text to the clipboard "
+                        "first, then try again."
+                    )
+                    self._finish_command(payload)
+                    return
+                arguments["content"] = selection
+                for key in ("source_app", "source_title", "source_url"):
+                    value = body.get(key)
+                    if isinstance(value, str) and value:
+                        arguments[key] = value
+                arguments.setdefault("command", text)
+                payload["preview"] = self._note_preview(arguments)
+
+            if response.requires_confirmation and not (
+                action.tool in _NOTES_WRITE_TOOLS
+                and server.notes.config.auto_append
+            ):
+                # Park it; NOTHING executes from /command for these. (Notes
+                # writes park too, unless auto-append is explicitly enabled.)
                 pending = PendingAction.new(
                     tool=action.tool,
-                    arguments=action.arguments,
+                    arguments=arguments,
                     side_effects=action.side_effects,
                 )
                 server.pending.put(pending)
                 payload["pending_action"] = pending.to_dict()
             else:
                 result = server.executor.execute(
-                    ProposedAction(action.tool, action.arguments)
+                    ProposedAction(action.tool, arguments)
                 )
                 payload["executed"] = result.executed
                 payload["result"] = result.to_dict()
 
+        self._finish_command(payload)
+
+    def _finish_command(self, payload: dict[str, Any]) -> None:
         # Always surface the resulting state so the overlay can update the
         # active profile/layout and drive desktop control without a second
         # round trip.
+        server = self.server
         payload["active_layout"] = server.state.active_layout
         payload["active_profile"] = server.state.active_profile
         payload["readability_density"] = server.state.readability_density
         self._send_json(200, payload)
+
+    def _note_preview(self, arguments: dict[str, Any]) -> dict[str, Any] | None:
+        try:
+            preview = self.server.notes.preview(
+                NoteRequest(
+                    content=arguments.get("content", ""),
+                    note=arguments.get("note") or arguments.get("note_title"),
+                    command=arguments.get("command"),
+                    source_app=arguments.get("source_app"),
+                    source_title=arguments.get("source_title"),
+                    source_url=arguments.get("source_url"),
+                )
+            )
+            return preview.to_dict()
+        except (ValueError, OSError):
+            return None
 
     def _handle_profile(self) -> None:
         body = self._read_json_body()
@@ -274,6 +350,55 @@ class _Handler(BaseHTTPRequestHandler):
                 "result": result.to_dict(),
             },
         )
+
+    def _handle_notes_config(self) -> None:
+        body = self._read_json_body()
+        if body is None:
+            return
+        config = self.server.notes.config
+        # Only default_note and auto_append are settable at runtime; the
+        # notes_root is env-configured to avoid an API that could redirect
+        # writes to an arbitrary location (docs/NOTES_CAPTURE_V0.md).
+        if "default_note" in body:
+            note = body.get("default_note")
+            if not isinstance(note, str) or not note.strip():
+                self._send_error_json(400, "default_note must be a non-empty string")
+                return
+            try:
+                self.server.notes.safe_path(note)  # validate .md + containment
+            except Exception as exc:  # NotesPathError
+                self._send_error_json(400, f"invalid default_note: {exc}")
+                return
+            config.default_note = note.strip()
+        if "auto_append" in body:
+            config.auto_append = bool(body.get("auto_append"))
+        self._send_json(200, {"notes": config.to_dict()})
+
+    def _handle_notes_preview(self) -> None:
+        body = self._read_json_body()
+        if body is None:
+            return
+        selection = body.get("selection") or body.get("content")
+        if not isinstance(selection, str) or not selection.strip():
+            self._send_error_json(
+                400, "Nothing to preview: 'selection' text is required."
+            )
+            return
+        request = NoteRequest(
+            content=selection,
+            note=body.get("note"),
+            command=body.get("command"),
+            source_app=body.get("source_app"),
+            source_title=body.get("source_title"),
+            source_url=body.get("source_url"),
+        )
+        try:
+            preview = self.server.notes.preview(request)
+        except Exception as exc:  # NotesPathError / ValueError
+            self._send_error_json(400, f"Cannot preview note: {exc}")
+            return
+        # Preview NEVER writes.
+        self._send_json(200, {"preview": preview.to_dict()})
 
     def _handle_confirm_or_cancel(self, confirmed: bool) -> None:
         body = self._read_json_body()
@@ -338,18 +463,20 @@ class LucidHTTPServer(ThreadingHTTPServer):
         verbose: bool = False,
         env: dict[str, str] | None = None,
     ) -> None:
+        resolved_env = dict(os.environ if env is None else env)
         self.registry = build_default_registry()
         guard = SafetyGuard(self.registry)
         self.profiles = build_default_profiles()
+        self.notes = NotesService(NotesConfig.from_env(resolved_env))
         self.state = RuntimeState()
         self.pending = PendingActionStore()
         self.executor = Executor(
-            self.registry, guard, self.state, self.profiles
+            self.registry, guard, self.state, self.profiles, self.notes
         )
         # Router: stub by default; LLM only when fully configured via env
         # (LUCIDOS_ROUTER_MODE etc. — see agent_core/router_factory.py).
         built = build_router(
-            self.registry, guard, self.profiles, self.state, env=env
+            self.registry, guard, self.profiles, self.state, env=resolved_env
         )
         self.router = built.router
         self.router_status = built.status

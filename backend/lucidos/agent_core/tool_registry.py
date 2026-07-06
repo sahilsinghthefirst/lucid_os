@@ -211,12 +211,60 @@ def build_default_registry() -> ToolRegistry:
                 },
                 "required": ["content"],
             },
-            requires_confirmation=False,
+            requires_confirmation=True,  # writes a file
             v1_safe=True,
             side_effects=("writes Markdown inside the configured notes folder",),
             category=ToolCategory.NOTES_WORKSPACE,
         )
     )
+    # Notes capture V0 tools (docs/NOTES_CAPTURE_V0.md). All write inside the
+    # configured notes root only, and all require confirmation by default.
+    _note_schema = {
+        "type": "object",
+        "properties": {
+            "note": {"type": "string", "description": "note filename (.md)"},
+            "content": {"type": "string"},
+            "command": {"type": "string"},
+            "source_app": {"type": "string"},
+            "source_title": {"type": "string"},
+            "source_url": {"type": "string"},
+        },
+    }
+    for _name, _desc in (
+        (
+            "capture_clipboard_to_note",
+            "Capture the current clipboard text as a Markdown note entry in "
+            "the configured notes folder.",
+        ),
+        (
+            "append_markdown_note",
+            "Append a Markdown note entry to an existing (or new) note in the "
+            "configured notes folder.",
+        ),
+        (
+            "create_markdown_note",
+            "Create/append a Markdown note entry in the configured notes "
+            "folder.",
+        ),
+        (
+            "summarize_text_to_note",
+            "Summarize the captured text and append it as a Markdown note "
+            "entry in the configured notes folder.",
+        ),
+    ):
+        registry.register(
+            ToolSpec(
+                name=_name,
+                description=_desc,
+                input_schema=_note_schema,
+                requires_confirmation=True,  # default: writes require confirm
+                v1_safe=True,
+                side_effects=(
+                    "writes Markdown inside the configured notes folder only",
+                ),
+                category=ToolCategory.NOTES_WORKSPACE,
+            )
+        )
     registry.register(
         ToolSpec(
             name="open_app",

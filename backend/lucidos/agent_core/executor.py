@@ -32,6 +32,17 @@ _LAYOUT_TOOLS = frozenset({"set_layout", "apply_custom_layout"})
 #: Tools that are never executed in this sprint, confirmation or not.
 _EXECUTION_DISABLED_TOOLS = frozenset({"run_shell_command"})
 
+#: Notes-write tools handled by the NotesService (docs/NOTES_CAPTURE_V0.md).
+_NOTES_TOOLS = frozenset(
+    {
+        "capture_note",
+        "capture_clipboard_to_note",
+        "append_markdown_note",
+        "create_markdown_note",
+        "summarize_text_to_note",
+    }
+)
+
 
 @dataclass(frozen=True)
 class PendingAction:
@@ -121,6 +132,7 @@ class RuntimeState:
     readability_density: str = "balanced"
     last_command: str = ""
     last_action_result: dict[str, Any] | None = field(default=None)
+    last_note_result: dict[str, Any] | None = field(default=None)
 
 
 class Executor:
@@ -132,6 +144,7 @@ class Executor:
         guard: SafetyGuard,
         state: RuntimeState,
         profiles: "ProfileRegistry | None" = None,
+        notes: "NotesService | None" = None,
     ) -> None:
         self._registry = registry
         self._guard = guard
@@ -143,6 +156,7 @@ class Executor:
 
             profiles = build_default_profiles()
         self._profiles = profiles
+        self._notes = notes  # None → notes tools return a safe "unconfigured"
 
     def execute(self, action: ProposedAction) -> ExecutionResult:
         # Defense in depth: re-validate at the moment of execution, even for
@@ -171,6 +185,9 @@ class Executor:
 
         if action.tool_name == "apply_profile":
             return self._finish(self._execute_profile(action))
+
+        if action.tool_name in _NOTES_TOOLS:
+            return self._finish(self._execute_note(action))
 
         if action.tool_name in _LAYOUT_TOOLS:
             return self._finish(self._execute_layout(action))
@@ -260,6 +277,59 @@ class Executor:
             f"(layout {profile.layout_preset}, "
             f"{profile.readability.density.value} density; "
             "backend state only, no windows moved)",
+        )
+
+    def _execute_note(self, action: ProposedAction) -> ExecutionResult:
+        if self._notes is None:
+            return ExecutionResult(
+                ok=False,
+                executed=False,
+                tool=action.tool_name,
+                detail="Notes are not configured on this backend.",
+            )
+        from lucidos.notes import NoteRequest, NotesPathError
+
+        args = action.arguments
+        content = args.get("content")
+        if not isinstance(content, str) or not content.strip():
+            return ExecutionResult(
+                ok=False,
+                executed=False,
+                tool=action.tool_name,
+                detail="Nothing to capture: the text/selection is empty.",
+            )
+        request = NoteRequest(
+            content=content,
+            note=args.get("note") or args.get("note_title"),
+            command=args.get("command"),
+            source_app=args.get("source_app"),
+            source_title=args.get("source_title"),
+            source_url=args.get("source_url"),
+        )
+        try:
+            result = self._notes.append(request)
+        except NotesPathError as exc:
+            return ExecutionResult(
+                ok=False,
+                executed=False,
+                tool=action.tool_name,
+                detail=f"Refused unsafe note path: {exc}",
+            )
+        except OSError as exc:
+            return ExecutionResult(
+                ok=False,
+                executed=False,
+                tool=action.tool_name,
+                detail=f"Could not write note: {exc}",
+            )
+        self._state.last_note_result = result
+        verb = "Created" if result["created"] else "Appended to"
+        return ExecutionResult(
+            ok=True,
+            executed=True,
+            tool=action.tool_name,
+            detail=f"{verb} {result['relative_path']} "
+            f"({result['chars_written']} chars).",
         )
 
     def _finish(self, result: ExecutionResult) -> ExecutionResult:

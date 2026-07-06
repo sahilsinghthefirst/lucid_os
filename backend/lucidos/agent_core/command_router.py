@@ -25,6 +25,25 @@ HELP_TEXT = (
     "'list layouts', 'list tools', 'help'."
 )
 
+# Notes phrases → (tool, note hint). Checked FIRST so "add this to research
+# notes" captures a note (rather than applying the research profile). The
+# note *content* is injected server-side from the clipboard/selection, never
+# invented by the router (docs/NOTES_CAPTURE_V0.md). First match wins.
+_NOTES_PHRASES: tuple[tuple[str, str, str | None], ...] = (
+    ("add clipboard to notes", "capture_clipboard_to_note", None),
+    ("add this to my research notes", "append_markdown_note", "Research"),
+    ("add this to research notes", "append_markdown_note", "Research"),
+    ("summarize this into notes", "summarize_text_to_note", None),
+    ("summarize into notes", "summarize_text_to_note", None),
+    ("make a concise note", "summarize_text_to_note", None),
+    ("save this excerpt", "append_markdown_note", None),
+    ("create a note from this selection", "create_markdown_note", None),
+    ("create a note from this", "create_markdown_note", None),
+    ("add this to lucidos notes", "capture_clipboard_to_note", None),
+    ("add this to notes", "capture_clipboard_to_note", None),
+)
+
+
 # Profile phrases → profile id. Checked BEFORE raw layout keywords so
 # "research mode" applies the profile (not just the layout). First match wins.
 _PROFILE_KEYWORDS: tuple[tuple[str, str], ...] = (
@@ -145,7 +164,13 @@ class StubCommandRouter:
                 ok=True, command_id=command_id, message=HELP_TEXT
             )
 
-        # Profiles first: "research mode" applies the profile, not just the
+        # Notes first: "add this to research notes" captures a note rather
+        # than applying the research profile.
+        for phrase, tool, note_hint in _NOTES_PHRASES:
+            if phrase in normalized:
+                return self._plan_note(command_id, tool, note_hint)
+
+        # Profiles next: "research mode" applies the profile, not just the
         # raw "research" layout.
         for phrase, profile_id in _PROFILE_KEYWORDS:
             if phrase in normalized and self._profiles.has(profile_id):
@@ -181,6 +206,20 @@ class StubCommandRouter:
             tool="set_layout",
             arguments={"preset": preset},
             message=f"Switch to the {preset} layout.",
+        )
+
+    def _plan_note(
+        self, command_id: str, tool: str, note_hint: str | None
+    ) -> CommandResponse:
+        arguments: dict[str, Any] = {}
+        if note_hint:
+            arguments["note"] = note_hint
+        return self._plan_action(
+            command_id,
+            tool=tool,
+            arguments=arguments,
+            message="Capture the current selection to your notes "
+            "(requires your confirmation).",
         )
 
     def _plan_profile(self, command_id: str, profile_id: str) -> CommandResponse:
