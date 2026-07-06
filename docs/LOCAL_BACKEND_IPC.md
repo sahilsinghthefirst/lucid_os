@@ -340,3 +340,13 @@ Profile endpoints + client verified against a live `lucidos serve`:
 - Swift `HTTPBackendClient.listProfiles/applyProfile/sendCommand` decode every
   profile DTO (including the `ReadabilityDensity` enum) correctly; the overlay
   fetches `GET /profiles` at launch.
+
+## Local Mac notes verification (2026-07-06, macOS 26.5 arm64)
+
+Notes endpoints verified end-to-end against a live `lucidos serve`
+(`LUCIDOS_NOTES_ROOT=/tmp/lucidos-notes`): `GET /notes/config` + `/status.notes`
+report the configured root; `POST /command` with a `selection` parks a
+`capture_clipboard_to_note` write and returns a no-write `preview`; `/confirm`
+writes the Markdown file, `/cancel` writes nothing; empty selection → safe error
+(no park); `../..`/absolute/non-`.md` note names → HTTP 400. Full details and
+the real-clipboard round trip in [NOTES_CAPTURE_V0.md](NOTES_CAPTURE_V0.md).

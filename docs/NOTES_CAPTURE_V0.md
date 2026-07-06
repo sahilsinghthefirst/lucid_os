@@ -147,3 +147,44 @@ inventing paths, putting content in arguments, or claiming a note was saved.
   scraping / no browser extension in V0).
 - Deterministic summary only; LLM summarization is future work.
 - One note write parked at a time (shares the single pending-action slot).
+
+## Local Mac verification (2026-07-06, macOS 26.5 arm64)
+
+Verified end-to-end on a real Mac — the whole flow is machine-checkable here
+because the clipboard (`pbcopy`) and the note file are both real. **No code fix
+was needed** (branch built clean; 200 pytest + 65 swift tests pass).
+
+- **Backend (`LUCIDOS_NOTES_ROOT=/tmp/lucidos-notes LUCIDOS_DEFAULT_NOTE=Research.md`):**
+  `GET /notes/config` and `/status.notes` report `configured: true`,
+  `is_default_root: false`. `POST /command "add this to notes"` + a selection →
+  `requires_confirmation: true`, `executed: false`, a `capture_clipboard_to_note`
+  pending action, and a no-write preview (note, relative_path, deterministic
+  summary, key points) — **no file yet**. `POST /confirm` → writes
+  `/tmp/lucidos-notes/Research.md` with the documented Markdown (heading,
+  timestamp, source app/placeholder, command, deterministic summary, key points,
+  collapsed original excerpt, tags). `/status.notes.last_note_result` populated.
+- **Cancel:** park then `POST /cancel` → nothing appended (entry count
+  unchanged). **Append:** a second confirm appends a second entry (`created:
+  false`).
+- **Empty selection:** `POST /command` with `selection:""` → safe error, no
+  pending, no write.
+- **Path safety:** `default_note` / preview `note` of `../../etc/evil.md`,
+  `../escape.md`, and non-`.md` `evil.txt` → **HTTP 400**, nothing escaped the
+  root.
+- **Full clipboard round trip (real `ClipboardService` + real system
+  clipboard + real HTTPBackendClient + real OverlayState):** `pbcopy` a marker →
+  "add this to notes" parks a confirm card carrying the note preview →
+  `confirmPending` → "Appended to Research.md" and the marker is present in the
+  file. **Empty clipboard** (`pbcopy </dev/null`) → no park, message "Clipboard
+  is empty or not text — copy something first", file unchanged.
+- **Unconfigured root:** without `LUCIDOS_NOTES_ROOT`, notes go to
+  `<tmp>/lucidos-dev-notes`, `is_default_root: true`, `configured: false` — the
+  dashboard warns and doesn't imply a real vault.
+- **No regressions:** profile ("research/coding mode"), layout ("two column"),
+  readability ("make this readable"), and dark-mode confirm all still route
+  correctly with the notes-first router order; a notes phrase with no selection
+  returns a safe error.
+
+**Still manual (agent can't see the GUI):** the on-screen confirm-card preview
+rendering and the dashboard notes panel were not eyeballed; the data they show
+is decoded and verified above.

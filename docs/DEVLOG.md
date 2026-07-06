@@ -5,6 +5,96 @@ an entry here (newest first). Required by AGENTS.md.
 
 ---
 
+## 2026-07-06 — Local Mac Notes Capture V0 verification sprint (Claude Code, Opus 4.8)
+
+**Model/tool:** Claude Code, **local Mac** session.
+**Branch:** `claude/notes-capture-local-verify-v1` (from `claude/notes-capture-v0`).
+Scope: local verify + small fix-up only. No selected-text/Cmd+C capture, no LLM
+summarization, no Notion/Obsidian APIs, no shell, no typing/clicking.
+
+**Environment:** macOS 26.5 (arm64), Python 3.14, Xcode 26 toolchain for
+`swift test`; single built-in 1440×900 display.
+
+**Files changed**
+
+- **No code fix was required** — the branch built clean (0 warnings) and every
+  test passed on the first run. Docs only: `NOTES_CAPTURE_V0.md`,
+  `LOCAL_BACKEND_IPC.md`, `SAFETY_MODEL.md`, `macos_app/README.md`, this devlog.
+
+**Commands run**
+
+- `pip install -e ".[dev]"`; `pytest backend/tests`.
+- `LUCIDOS_NOTES_ROOT=/tmp/lucidos-notes LUCIDOS_DEFAULT_NOTE=Research.md
+  lucidos serve …` + curl of `/notes/config`, `/status`, `/command` (with
+  `selection`), `/confirm`, `/cancel`, `/notes/preview`, `/notes/config` (traversal).
+- `swift build`; `DEVELOPER_DIR=…/Xcode.app/… swift test`.
+- Throwaway `ClipboardNotesProbe` (deleted, not committed): real
+  `ClipboardService` + `OverlayState` + `HTTPBackendClient` with the real system
+  clipboard (`pbcopy`). Real-app launch in HTTP mode.
+
+**Python test results:** `pytest backend/tests` — **200 passed** (as expected).
+
+**Swift build/test results:** clean build (**0 warnings**); **65 `swift test`
+pass** (56 prior + 9 `NotesTests`).
+
+**Notes root used:** `/tmp/lucidos-notes` (configured); also verified the
+unconfigured default `<tmp>/lucidos-dev-notes` (`is_default_root: true`,
+`configured: false`).
+
+**Note file written:** `/tmp/lucidos-notes/Research.md` — correct Markdown
+(heading + timestamp + source app + command + deterministic-fallback summary +
+key points + collapsed original excerpt + `#lucidos` tags). Confirm reported
+"Created Research.md (651 chars)."; a second confirm appended (2 entries); the
+clipboard-probe capture appended a 3rd carrying the unique marker.
+
+**Clipboard capture result:** real `ClipboardService.readText()` (NSPasteboard)
++ `frontmostAppName()` work; `pbcopy` text → parked confirm card with a note
+preview → confirm wrote and appended. Empty clipboard (`pbcopy </dev/null`) →
+no park, message "Clipboard is empty or not text — copy something first", no
+network write.
+
+**Confirm behavior:** `/command` parks the write (`requires_confirmation: true`,
+`executed: false`, no file); `/confirm` writes and reports chars written;
+`/status.notes.last_note_result` populated.
+
+**Cancel / no-write behavior:** park then `/cancel` → nothing appended, pending
+cleared, result message clear.
+
+**Empty clipboard behavior:** clear error, no backend write, no pending, no
+crash (verified both via `/command selection:""` → HTTP 200 safe error, and via
+the real ClipboardService with an empty pasteboard).
+
+**Existing feature regression check:** profile ("research/coding mode"), layout
+("two column layout"), readability ("make this readable") still route via
+`apply_profile`/`set_layout`; dark mode still parks a `change_system_setting`
+confirm; a notes phrase with no selection → safe error; the real overlay
+launches in HTTP mode, fetches `/status` (now incl. the notes block) + `/profiles`,
+panel always-on-top, clean log. Option+Space / Esc / offline degradation /
+Desktop Control gates are unchanged code paths covered by the 65 tests + prior
+sprints.
+
+**Path-safety verification:** `../../etc/evil.md`, `../escape.md`, and `evil.txt`
+(non-`.md`) all → HTTP 400; nothing escaped the notes root.
+
+**Known issues**
+
+- On-screen rendering of the confirm-card note preview and the dashboard notes
+  panel not eyeballed (agent can't see the GUI); the decoded data is verified.
+- V0 limits stand: clipboard-only capture, deterministic (non-LLM) summary,
+  source title/URL are placeholders, one parked write at a time.
+
+**Next recommended task**
+
+The **selected-text capture** step: when nothing useful is on the clipboard,
+optionally synthesize a Cmd+C with clipboard save/restore to grab the current
+selection (behind an explicit setting; still confirmation-gated, still
+clipboard-safe). Then optional **LLM-backed summarization** behind the existing
+summarizer interface when a provider is configured (Ollama), keeping the
+deterministic fallback. Keep Notion/browser-extension/OCR out. Do the human
+eyeball pass of the confirm-card preview + notes dashboard panel first.
+
+---
+
 ## 2026-07-06 — Obsidian / Markdown notes capture V0 (Claude Code, Opus 4.8)
 
 **Model/tool:** Claude Code remote (Linux) session.

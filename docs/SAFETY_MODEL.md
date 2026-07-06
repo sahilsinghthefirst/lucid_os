@@ -50,6 +50,12 @@ append-only, never delete), and read the clipboard only for notes commands
 (no Cmd+C simulation, no clipboard mutation, no keystrokes). See
 [NOTES_CAPTURE_V0.md](NOTES_CAPTURE_V0.md).
 
+**Mac-verified 2026-07-06:** confirmation-gated write (parked until `/confirm`;
+`/cancel` writes nothing; empty selection → safe error, no park); path traversal
+(`../..`), absolute escapes, and non-`.md` names → HTTP 400; append-only writes
+stay inside the configured root; the real clipboard round trip and empty-clipboard
+guard both behave safely. Details in [NOTES_CAPTURE_V0.md](NOTES_CAPTURE_V0.md).
+
 LLM router (V0, opt-in): the model only *plans* from the registry allowlist.
 Unknown tools and guard-blocked actions are rejected at plan time; the
 executor guard-checks again at execution time; `requires_confirmation` is
