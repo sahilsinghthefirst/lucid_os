@@ -84,6 +84,12 @@ swift run LucidOSApp   # overlay appears on the widest screen
   mode" / "focus mode" / "ai workspace" / "debugging mode" / "compact
   travel" / "make this readable", or use the dashboard picker. See
   [docs/VIEWING_PROFILES.md](../docs/VIEWING_PROFILES.md).
+- **Router modes (backend-side):** the Python backend routes commands with
+  the deterministic stub by default; set `LUCIDOS_ROUTER_MODE=llm` (+
+  `LUCIDOS_OLLAMA_MODEL=<model>`) on `lucidos serve` to enable the LLM
+  router. The dashboard's Model panel shows which is active
+  ([docs/LLM_ROUTER_V0.md](../docs/LLM_ROUTER_V0.md)). The Swift app never
+  calls LLMs directly.
 - **Backend modes:** Mock (default) or HTTP to the local Python server.
   Start the backend from the repo root (after `pip install -e ".[dev]"`):
   `lucidos serve --host 127.0.0.1 --port 4517`. Then launch the overlay in
@@ -132,3 +138,4 @@ Last verified on macOS 26.5 (arm64), 2026-07-05 — see `docs/DEVLOG.md`.
 | Viewing profiles | ✅ verified on a Mac (2026-07-05): 135 pytest + live curl (`/profiles`, `/profiles/{id}`, `POST /profile`); real `OverlayState`+`HTTPBackendClient` decoded all 7 profiles + `ReadabilityDensity`; "coding mode"/"make this readable"/`applyProfile` drive `active_profile`/layout/density. `focus` now emphasizes the frontmost app. ⚠️ Role→region window arrangement on screen needs a human with Desktop Control on. See [docs/VIEWING_PROFILES.md](../docs/VIEWING_PROFILES.md). |
 | Viewing / readability profiles | backend verified on Linux (135 pytest + live smoke: /profiles, /profile, phrase routing); Swift models/role-assignment/dashboard **require local Mac/Xcode verification**. |
 | Deterministic window-role assignment | pure logic unit-tested; real placement (which window lands where) **requires local Mac/Xcode verification**. |
+| LLM router status (dashboard) | source written (`RouterStatusDTO` + `router:` line, safe-error display); backend router verified on Linux (165 pytest); Swift decode/display **requires local Mac/Xcode verification**. |

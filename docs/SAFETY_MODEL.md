@@ -42,6 +42,14 @@ Profiles: `apply_profile` is a V1-safe, no-confirmation tool that only mutates
 backend state (active profile/layout/readability). It moves no windows on its
 own — real movement still requires Desktop Control ON + Accessibility.
 
+LLM router (V0, opt-in): the model only *plans* from the registry allowlist.
+Unknown tools and guard-blocked actions are rejected at plan time; the
+executor guard-checks again at execution time; `requires_confirmation` is
+derived from the registry + guard and the model's own flag is ignored;
+invalid JSON gets one repair retry then a safe error — nothing ambiguous ever
+executes. Stub router is the default and the fallback for any
+misconfiguration ([LLM_ROUTER_V0.md](LLM_ROUTER_V0.md)).
+
 ## Tool contract
 
 Every tool in the registry **must** declare:

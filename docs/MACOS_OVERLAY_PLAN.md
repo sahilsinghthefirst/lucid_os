@@ -103,6 +103,9 @@ if the backend was started or stopped since launch.
 - `requiresConfirmation` actions are parked in `pendingConfirmation` and
   execute only from the ConfirmActionView's explicit Confirm; Cancel/Esc
   refuse. Enforced in `OverlayState` and covered by `OverlayStateTests`.
+- The dashboard's Model panel shows the backend's router
+  (`router: stub` or `llm · ollama · <model> (available|offline)`) from
+  `/status.router` — the Swift app itself never calls an LLM.
 - No LLM calls, no Ollama calls, and no desktop control from the Swift app —
   those live behind the backend (and its executor, in a later sprint).
 

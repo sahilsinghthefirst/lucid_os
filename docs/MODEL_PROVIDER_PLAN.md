@@ -24,16 +24,19 @@
 
 ## Providers
 
-### Ollama (V1 working path)
+### Ollama (V1 working path — wired to the LLM router as of Router V0)
 
-- Default local endpoint: `http://localhost:11434`.
+- Default local endpoint: `http://127.0.0.1:11434`
+  (`LUCIDOS_OLLAMA_BASE_URL`).
 - LAN mode: configurable host/IP and port for running models on a beefier
   machine on the same network.
-- Endpoints used: `/api/generate` (and later `/api/chat`), `/api/tags` for
-  availability/model listing.
+- Model name from `LUCIDOS_OLLAMA_MODEL` (required to enable the LLM
+  router; never hardcoded).
+- Endpoints used: `/api/generate` with `format: json` (and later
+  `/api/chat`), `/api/tags` for availability/model listing.
 - URL handling (scheme, host, port, trailing slashes) is pure logic and is
   unit-tested on Linux. Live calls require a reachable Ollama server and are
-  not part of the CI suite.
+  not part of the CI suite; the router uses a FakeProvider in tests.
 
 ### OpenAI (placeholder in V1)
 
@@ -63,16 +66,18 @@ The command router asks every provider for a JSON action plan:
 }
 ```
 
-Rules (from AGENTS.md):
+Rules (from AGENTS.md — **implemented in Router V0**, see
+[LLM_ROUTER_V0.md](LLM_ROUTER_V0.md)):
 
 - Prefer structured JSON output (Ollama `format: json`, OpenAI/Anthropic
   native JSON/tool-calling when implemented).
 - If a model returns invalid JSON: retry **once** with a stricter repair
-  prompt.
+  prompt (`router_prompts.REPAIR_PROMPT`).
 - If still invalid: show a safe error in the overlay. **Never** guess or
   execute an ambiguous action.
 - Every action in the plan must name a registered tool and pass the safety
-  guard; unknown tools are rejected outright.
+  guard; unknown tools are rejected outright. `requires_confirmation` comes
+  from the registry + guard, never from the model.
 
 ## Selection & configuration
 

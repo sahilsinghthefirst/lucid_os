@@ -139,7 +139,12 @@ missing fields, or oversized bodies (>64 KiB) → `400` with the same shape.
 ```
 
 `active_layout`, `last_command`, `last_action_result`, and `pending_action`
-are live runtime state; the provider fields are still stub constants. If a
+are live runtime state; the provider fields are still stub constants. As of
+Router V0, `/status` also carries a `router` object —
+`{"mode": "stub|llm", "provider": …, "model": …, "availability":
+"available|offline|unknown|n/a", "detail": …}` — describing the active
+command router ([LLM_ROUTER_V0.md](LLM_ROUTER_V0.md)); `/command` behavior
+and wire shape are identical in both modes. If a
 confirmation is pending, `pending_action` carries
 `{id, tool, arguments, side_effects}` so the overlay can restore its confirm
 card (e.g. after a relaunch).

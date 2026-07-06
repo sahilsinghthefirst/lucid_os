@@ -58,10 +58,14 @@ user intent → command router → structured action plan → safety validation
 - **`safety_guard`** — evaluates every `ProposedAction` against the block list
   and confirmation list in [SAFETY_MODEL.md](SAFETY_MODEL.md). Returns a
   `SafetyDecision`: blocked / needs-confirmation / allowed.
-- **`command_router`** — V1 stub: deterministic keyword routing (no LLM)
-  that emits guard-validated `PlannedAction`s. The model-backed router
-  (structured JSON, one repair retry, fail-safe) replaces its internals
-  later behind the same interface.
+- **`command_router`** — deterministic keyword stub router (default and
+  fallback), emitting guard-validated `PlannedAction`s.
+- **`llm_router` + `router_prompts` + `router_factory`** — the opt-in LLM
+  router (Router V0): same `route()` contract, prompts kept in their own
+  module, strict-JSON output with one repair retry, unknown/blocked tools
+  rejected, confirmation derived from registry+guard (never the model),
+  env-driven selection with fail-safe stub fallback
+  ([LLM_ROUTER_V0.md](LLM_ROUTER_V0.md)).
 - **`executor`** — `PendingAction` + single-slot `PendingActionStore`
   (stale ids fail safe), `RuntimeState` (active_layout / active_profile /
   readability_density / last_command / last_action_result), and an

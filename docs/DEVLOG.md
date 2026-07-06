@@ -5,6 +5,87 @@ an entry here (newest first). Required by AGENTS.md.
 
 ---
 
+## 2026-07-06 — LLM Router V0 sprint (Claude Code, Fable 5)
+
+**Model/tool:** Claude Code remote (Linux) session.
+**Branch:** `claude/llm-router-v0` (from
+`claude/global-hotkey-profiles-local-verify-v1`).
+
+**What was implemented**
+
+- **Router modes:** `stub` (default, unchanged) and opt-in `llm` via
+  `LUCIDOS_ROUTER_MODE`; `router_factory.build_router` falls back to the
+  stub with the reason recorded on ANY misconfiguration.
+- **Provider modes:** `ollama` (local `http://127.0.0.1:11434` and LAN via
+  `LUCIDOS_OLLAMA_BASE_URL`; model from `LUCIDOS_OLLAMA_MODEL`, required —
+  never hardcoded), plus keyless `openai`/`anthropic` placeholders that
+  construct without API keys and fail safe on use.
+- **`agent_core/llm_router.py`:** same `route()` contract as the stub.
+  Prompt = system rules + tool allowlist (names/schemas/side effects) +
+  profile summaries + current state + user text. Strict JSON parse (single
+  fence tolerated), ONE repair retry quoting the invalid reply, then a safe
+  error; unknown tools rejected; guard-blocked actions rejected;
+  `requires_confirmation` derived from registry+guard (model's flag
+  ignored); provider failures distinguished from invalid JSON; plans only —
+  the executor still guard-re-checks at execution.
+- **`agent_core/router_prompts.py`:** system/repair prompts + context
+  builder in their own module (AGENTS.md rule).
+- **IPC/CLI:** `/status` gains `router` {mode, provider, model,
+  availability, detail} with a live provider probe; `create_server` takes a
+  test-injectable env dict; `lucidos serve` prints the active router. All
+  existing endpoints unchanged.
+- **Swift:** `RouterStatusDTO` (+ one-line description), `BackendStatus.
+  routerDescription`, dashboard `router:` line, mock reports
+  "mock (no LLM)"; safe backend errors display as the message with nothing
+  executed. Swift never calls LLMs.
+- **Docs:** new `docs/LLM_ROUTER_V0.md`; MODEL_PROVIDER_PLAN, ARCHITECTURE,
+  SAFETY_MODEL, LOCAL_BACKEND_IPC, MACOS_OVERLAY_PLAN, macos_app/README.
+
+**Commands run / test results**
+
+- `pytest backend/tests` — **165 passed** (135 prior + 30 new
+  `test_llm_router.py` with a scripted FakeProvider; no live Ollama
+  needed). All 10 flexible commands route via the mocked provider; repair
+  path, double-invalid, offline provider, unknown tool, blocked category,
+  destructive shell payload, malformed shapes, factory fallbacks, and
+  /status router info (stub + llm/offline) all covered.
+- Linux smoke: stub-mode server unchanged ("coding mode" → apply_profile);
+  llm-mode with offline Ollama → safe error, no actions; llm-mode without
+  model → stub fallback with reason; /status router objects correct in all
+  three.
+- Swift: **not compiled here** (no toolchain) — `swift build` +
+  `DEVELOPER_DIR=…/Xcode.app/… swift test` **require local Mac/Xcode
+  verification**. New `RouterStatusTests` (DTO decode ×3, state pickup,
+  safe-error display).
+
+**Manual smoke test:** backend halves ran live on Linux (above). A live
+Ollama end-to-end (flexible phrasing through a real model) and the overlay
+dashboard's router line need the Mac pass — no Ollama in this container.
+
+**Known issues**
+
+- Single-action plans (MAX_ACTIONS=1); no conversation memory; provider
+  call is synchronous in the request thread; /status probes the provider
+  each call (up to ~2 s for an unreachable LAN host).
+- Small local models may lean on the repair retry; stub remains the
+  deterministic fallback.
+- Push from this environment still blocked (GitHub App write access);
+  branch handed off as a git bundle.
+
+**Next recommended task**
+
+On a Mac with Ollama installed: `LUCIDOS_ROUTER_MODE=llm
+LUCIDOS_MODEL_PROVIDER=ollama LUCIDOS_OLLAMA_MODEL=<model> lucidos serve`,
+then the overlay in HTTP mode; verify the flexible commands ("make this
+easier to read", "make a coding setup", "put me in research mode", "focus
+on the current app") route through the real model into profile/layout
+actions, destructive/shell-like requests are refused, the dashboard shows
+`router: llm · ollama · <model> (available)`, and stub mode still behaves
+identically. Record which model was used and its JSON reliability in the
+devlog.
+
+---
+
 ## 2026-07-05 — Local Mac global-hotkey + viewing-profiles verification (Claude Code, Opus 4.8)
 
 **Model/tool:** Claude Code, **local Mac** session.
